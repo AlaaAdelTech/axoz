@@ -1,3 +1,7 @@
+/**
+ * Copilot and customer summary side panel.
+ * لوحة الوكيل وملخص العميل؛ تُترجم بالكامل وتتبع لغة OpenClaw.
+ */
 import { AGENT_MODES, POLICIES } from "../data/mock-data.js";
 import {
   getActiveAiDraft,
@@ -5,12 +9,15 @@ import {
   getSelectedCustomer,
 } from "../state/store.js";
 import { buildUnifiedProfile } from "../services/unified-profile.js";
+import { t } from "../i18n/index.js";
 import {
   escapeHtml,
   formatCurrency,
   formatNumber,
+  initials,
   statusLabel,
   statusTone,
+  tierLabel,
 } from "../utils/dom.js";
 import { icon } from "./icons.js";
 
@@ -22,36 +29,36 @@ function renderSourceChip(source) {
 
 function renderProfileSummary(state, customer) {
   if (!customer) return "";
-  const profile = buildUnifiedProfile(customer.id, state.conversations);
+  const profile = buildUnifiedProfile(customer.id, state.conversations, state.customers);
   if (!profile) return "";
   const { metrics } = profile;
   return `
     <div class="agent-scroll">
       <section class="profile-card">
         <div class="profile-card-head">
-          <span class="avatar avatar-lg" style="--avatar-color:${escapeHtml(profile.color || "#1f9d7a")}">${escapeHtml(profile.name.slice(0, 2))}</span>
+          <span class="avatar avatar-lg" >${escapeHtml(initials(profile.name))}</span>
           <div>
             <h3>${escapeHtml(profile.name)}</h3>
-            <p>${escapeHtml(profile.city || "")} · ${escapeHtml(profile.tier || "عميل")} · ${escapeHtml(profile.language || "العربية")}</p>
+            <p>${escapeHtml(profile.city || "")} · ${escapeHtml(tierLabel(profile.tier))}</p>
           </div>
-          <span class="completeness" title="اكتمال الملف الموحد">${metrics.completeness}%</span>
+          <span class="completeness" title="${escapeHtml(t("agent.profileCompleteness"))}">${metrics.completeness}%</span>
         </div>
         <div class="tag-row">${(profile.tags || []).map((tag) => `<span class="tag-pill">${escapeHtml(tag)}</span>`).join("")}</div>
         <div class="metric-grid">
-          <div class="metric"><span>الطلبات</span><strong>${formatNumber(metrics.totalOrders)}</strong></div>
-          <div class="metric"><span>إجمالي القيمة</span><strong>${formatCurrency(metrics.totalValue)}</strong></div>
-          <div class="metric"><span>طلبات مفتوحة</span><strong>${formatNumber(metrics.openOrders)}</strong></div>
-          <div class="metric"><span>متوسط الطلب</span><strong>${formatCurrency(metrics.averageOrderValue)}</strong></div>
+          <div class="metric"><span>${escapeHtml(t("agent.profileOrders"))}</span><strong>${formatNumber(metrics.totalOrders)}</strong></div>
+          <div class="metric"><span>${escapeHtml(t("agent.profileTotalValue"))}</span><strong>${formatCurrency(metrics.totalValue)}</strong></div>
+          <div class="metric"><span>${escapeHtml(t("agent.profileOpenOrders"))}</span><strong>${formatNumber(metrics.openOrders)}</strong></div>
+          <div class="metric"><span>${escapeHtml(t("agent.profileAverageOrder"))}</span><strong>${formatCurrency(metrics.averageOrderValue)}</strong></div>
         </div>
         <div class="info-list">
           <div class="info-row">${icon("phone", 14)}<span>${escapeHtml(profile.phone || "—")}</span></div>
           <div class="info-row">${icon("mail", 14)}<span>${escapeHtml(profile.email || "—")}</span></div>
           <div class="info-row">${icon("mapPin", 14)}<span>${escapeHtml(profile.addresses?.[0]?.line || profile.city || "—")}</span></div>
         </div>
-        <button class="btn btn-secondary btn-block" data-action="open-profile" data-customer-id="${escapeHtml(profile.id)}">فتح الملف الموحد الكامل ${icon("chevronLeft", 14)}</button>
+        <button class="btn btn-secondary btn-block" data-action="open-profile" data-customer-id="${escapeHtml(profile.id)}">${escapeHtml(t("agent.openFullProfile"))} ${icon("chevronLeft", 14)}</button>
       </section>
       <section class="agent-section">
-        <div class="section-heading">${icon("package", 15)} آخر الطلبات</div>
+        <div class="section-heading">${icon("package", 15)} ${escapeHtml(t("agent.latestOrders"))}</div>
         ${
           profile.orders?.length
             ? profile.orders
@@ -60,8 +67,8 @@ function renderProfileSummary(state, customer) {
                   (order) => `
               <div class="mini-order">
                 <div>
-                  <strong>طلب #${escapeHtml(order.id)}</strong>
-                  <span>${escapeHtml(order.items?.[0]?.name || "منتج")} · ${escapeHtml(order.date)}</span>
+                  <strong>#${escapeHtml(order.id)}</strong>
+                  <span>${escapeHtml(order.items?.[0]?.name || "—")} · ${escapeHtml(order.date)}</span>
                 </div>
                 <div class="mini-order-end">
                   <span class="status-badge tone-${statusTone(order.status)}">${escapeHtml(statusLabel(order.status))}</span>
@@ -70,7 +77,7 @@ function renderProfileSummary(state, customer) {
               </div>`,
                 )
                 .join("")
-            : '<p class="muted-text">لا توجد طلبات لهذا العميل بعد.</p>'
+            : `<p class="muted-text">${escapeHtml(t("agent.noOrders"))}</p>`
         }
       </section>
     </div>
@@ -84,8 +91,8 @@ function renderAgentTab(state, conversation, customer, draft) {
       <button class="mode-card ${conversation.aiMode === mode.id ? "is-active" : ""}" data-action="set-agent-mode" data-mode="${mode.id}" aria-pressed="${conversation.aiMode === mode.id}">
         <span class="mode-icon">${icon(mode.icon, 15)}</span>
         <span class="mode-copy">
-          <strong>${escapeHtml(mode.title)}</strong>
-          <small>${escapeHtml(mode.description)}</small>
+          <strong>${escapeHtml(t(`agent.modes.${mode.id}.title`))}</strong>
+          <small>${escapeHtml(t(`agent.modes.${mode.id}.description`))}</small>
         </span>
         <span class="mode-radio" aria-hidden="true"></span>
       </button>
@@ -93,7 +100,7 @@ function renderAgentTab(state, conversation, customer, draft) {
   ).join("");
 
   const extracted = draft?.extractedOrder;
-  const shippingPolicy = POLICIES.find((policy) => policy.id === "shipping");
+  const shippingPolicySummary = t("policies.shipping.summary");
 
   return `
     <div class="agent-scroll">
@@ -101,55 +108,51 @@ function renderAgentTab(state, conversation, customer, draft) {
         <div class="agent-hero-head">
           <span class="agent-orb">${icon("sparkles", 16)}</span>
           <div>
-            <h3>${escapeHtml(draft?.title || "اقترح رداً")}</h3>
-            <p>${escapeHtml(draft?.rationale || "بناءً على المحادثة وبيانات العميل")}</p>
+            <h3>${escapeHtml(draft?.title || t("ai.general.title"))}</h3>
+            <p>${escapeHtml(draft?.rationale || "")}</p>
           </div>
           <span class="ai-badge">AI</span>
         </div>
         <div class="draft-card">
           <div class="draft-card-head">
-            <span class="draft-label">${icon("edit", 13)} مسودة الرد</span>
-            <span class="draft-edit-hint">قابلة للتعديل</span>
+            <span class="draft-label">${icon("edit", 13)} ${escapeHtml(t("agent.draftLabel"))}</span>
+            <span class="draft-edit-hint">${escapeHtml(t("agent.draftEditable"))}</span>
           </div>
-          <textarea id="agent-draft-input" class="draft-input" rows="4" data-input="agent-draft" aria-label="مسودة الرد">${escapeHtml(draft?.draft || "")}</textarea>
+          <textarea id="agent-draft-input" class="draft-input" rows="4" data-input="agent-draft" aria-label="${escapeHtml(t("agent.draftAria"))}">${escapeHtml(draft?.draft || "")}</textarea>
           <div class="source-row">
-            ${(draft?.sources || []).map(renderSourceChip).join("") || '<span class="muted-text">لا توجد مصادر مرتبطة</span>'}
+            ${(draft?.sources || []).map(renderSourceChip).join("") || `<span class="muted-text">${escapeHtml(t("agent.noSources"))}</span>`}
           </div>
           <div class="draft-actions">
-            <button class="btn btn-ghost btn-sm" data-action="edit-draft">${icon("edit", 14)} تعديل</button>
-            <button class="btn btn-ghost btn-sm" data-action="regenerate-suggestion" title="إعادة توليد الاقتراح">${icon("refresh", 14)} توليد</button>
-            <button class="btn btn-primary btn-sm" data-action="insert-draft">${icon("plus", 14)} إدراج في خانة الرد</button>
+            <button class="btn btn-ghost btn-sm" data-action="edit-draft">${icon("edit", 14)} ${escapeHtml(t("agent.edit"))}</button>
+            <button class="btn btn-ghost btn-sm" data-action="regenerate-suggestion">${icon("refresh", 14)} ${escapeHtml(t("agent.regenerate"))}</button>
+            <button class="btn btn-primary btn-sm" data-action="insert-draft">${icon("plus", 14)} ${escapeHtml(t("agent.insert"))}</button>
           </div>
         </div>
       </section>
 
       <section class="context-card">
-        <div class="section-heading">${icon("layers", 14)} سياق المحادثة</div>
+        <div class="section-heading">${icon("layers", 14)} ${escapeHtml(t("agent.contextTitle"))}</div>
         <div class="context-row">
-          <span>العميل</span>
-          <strong>${escapeHtml(customer.name)} · ${escapeHtml(customer.city || "—")} · ${escapeHtml(customer.tier || "عميل")}</strong>
+          <span>${escapeHtml(t("agent.contextCustomer"))}</span>
+          <strong>${escapeHtml(customer.name)} · ${escapeHtml(customer.city || "—")} · ${escapeHtml(tierLabel(customer.tier))}</strong>
         </div>
         ${
           extracted
-            ? `<div class="context-row"><span>الطلب</span><strong>#${escapeHtml(extracted.id)} · ${escapeHtml(extracted.item)} · ${escapeHtml(formatCurrency(extracted.total, extracted.currency))}</strong></div>`
+            ? `<div class="context-row"><span>${escapeHtml(t("agent.contextOrder"))}</span><strong>#${escapeHtml(extracted.id)} · ${escapeHtml(extracted.item)} · ${escapeHtml(formatCurrency(extracted.total, extracted.currency))}</strong></div>`
             : ""
         }
-        ${
-          shippingPolicy
-            ? `<div class="context-row policy"><span>السياسة</span><p>${escapeHtml(shippingPolicy.summary)}</p></div>`
-            : ""
-        }
+        <div class="context-row policy"><span>${escapeHtml(t("agent.contextPolicy"))}</span><p>${escapeHtml(shippingPolicySummary)}</p></div>
       </section>
 
       ${
         extracted
           ? `<section class="extracted-card">
-              <div class="section-heading">${icon("package", 14)} بيانات الطلب المستخرجة <span class="status-badge tone-${statusTone(extracted.status)}">${escapeHtml(statusLabel(extracted.status))}</span></div>
+              <div class="section-heading">${icon("package", 14)} ${escapeHtml(t("agent.extractedTitle"))} <span class="status-badge tone-${statusTone(extracted.status)}">${escapeHtml(statusLabel(extracted.status))}</span></div>
               <div class="extracted-grid">
-                <div><span>رقم الطلب</span><strong>#${escapeHtml(extracted.id)}</strong></div>
-                <div><span>المنتج</span><strong>${escapeHtml(extracted.item)}</strong></div>
-                <div><span>الإجمالي</span><strong>${escapeHtml(formatCurrency(extracted.total, extracted.currency))}</strong></div>
-                <div><span>المدينة / المدة</span><strong>${escapeHtml(extracted.city)} · ${escapeHtml(extracted.eta)}</strong></div>
+                <div><span>${escapeHtml(t("agent.orderId"))}</span><strong>#${escapeHtml(extracted.id)}</strong></div>
+                <div><span>${escapeHtml(t("agent.product"))}</span><strong>${escapeHtml(extracted.item)}</strong></div>
+                <div><span>${escapeHtml(t("agent.total"))}</span><strong>${escapeHtml(formatCurrency(extracted.total, extracted.currency))}</strong></div>
+                <div><span>${escapeHtml(t("agent.cityEta"))}</span><strong>${escapeHtml(extracted.city)} · ${escapeHtml(extracted.eta)}</strong></div>
               </div>
             </section>`
           : ""
@@ -158,7 +161,7 @@ function renderAgentTab(state, conversation, customer, draft) {
       ${
         draft?.summary
           ? `<section class="summary-card">
-              <div class="section-heading">${icon("note", 14)} ملخص المحادثة</div>
+              <div class="section-heading">${icon("note", 14)} ${escapeHtml(t("agent.summaryTitle"))}</div>
               <p>${escapeHtml(draft.summary)}</p>
             </section>`
           : ""
@@ -166,31 +169,31 @@ function renderAgentTab(state, conversation, customer, draft) {
 
       <section class="agent-section">
         <div class="section-heading">
-          <span>${icon("bot", 15)} تكليف الوكيل بهذه المحادثة</span>
-          <span class="mode-current">${escapeHtml(activeMode.title)}</span>
+          <span>${icon("bot", 15)} ${escapeHtml(t("agent.assignTitle"))}</span>
+          <span class="mode-current">${escapeHtml(t(`agent.modes.${activeMode.id}.title`))}</span>
         </div>
-        <div class="mode-list" role="radiogroup" aria-label="وضع الوكيل">${modes}</div>
+        <div class="mode-list" role="radiogroup" aria-label="${escapeHtml(t("agent.modesAria"))}">${modes}</div>
       </section>
 
       <section class="agent-section">
         <div class="agent-action-grid">
-          <button class="action-tile" data-action="summarize">${icon("note", 16)}<span>تلخيص المحادثة</span></button>
-          <button class="action-tile" data-action="extract-order">${icon("download", 16)}<span>استخراج بيانات الطلب</span></button>
+          <button class="action-tile" data-action="summarize">${icon("note", 16)}<span>${escapeHtml(t("agent.summarize"))}</span></button>
+          <button class="action-tile" data-action="extract-order">${icon("download", 16)}<span>${escapeHtml(t("agent.extractOrder"))}</span></button>
         </div>
       </section>
 
       <section class="agent-section">
-        <div class="section-heading">${icon("command", 14)} تعليمات للوكيل</div>
+        <div class="section-heading">${icon("command", 14)} ${escapeHtml(t("agent.instructions"))}</div>
         <div class="instruction-box">
-          <textarea id="agent-instruction-input" rows="2" placeholder="اكتب تعليمات للوكيل..." data-input="agent-instruction" aria-label="تعليمات للوكيل">${escapeHtml(state.agentInstruction)}</textarea>
-          <button class="btn btn-primary btn-sm" data-action="apply-instruction">${icon("send", 14)} تطبيق</button>
+          <textarea id="agent-instruction-input" rows="2" placeholder="${escapeHtml(t("agent.instructionPlaceholder"))}" data-input="agent-instruction" aria-label="${escapeHtml(t("agent.instructionAria"))}">${escapeHtml(state.agentInstruction)}</textarea>
+          <button class="btn btn-primary btn-sm" data-action="apply-instruction">${icon("send", 14)} ${escapeHtml(t("agent.apply"))}</button>
         </div>
-        <p class="agent-footnote">${icon("shield", 12)} الاقتراحات تولد محلياً من سياسات الشحن والطلبات التجريبية. لن تُرسل أي رسالة تلقائياً في هذا الوضع.</p>
+        <p class="agent-footnote">${icon("shield", 12)} ${escapeHtml(t("agent.footnote"))}</p>
       </section>
 
       <section class="agent-section policies">
-        <div class="section-heading">${icon("database", 14)} مصادر المعرفة المتاحة</div>
-        ${POLICIES.map((policy) => `<span class="source-chip" title="${escapeHtml(policy.summary)}">${escapeHtml(policy.title)}</span>`).join("")}
+        <div class="section-heading">${icon("database", 14)} ${escapeHtml(t("agent.knowledgeSources"))}</div>
+        ${POLICIES.map((policy) => `<span class="source-chip" title="${escapeHtml(t(`policies.${policy.id}.summary`))}">${escapeHtml(t(`policies.${policy.id}.title`))}</span>`).join("")}
       </section>
     </div>
   `;
@@ -203,17 +206,17 @@ export function renderAgentPanel(state) {
   const tab = state.panelTab || "agent";
 
   if (!conversation || !customer) {
-    return `<aside class="agent-panel" aria-label="الوكيل الذكي"><div class="empty-state">${icon("sparkles", 24)}<p>اختر محادثة لعرض الوكيل.</p></div></aside>`;
+    return `<aside class="agent-panel"><div class="empty-state">${icon("sparkles", 24)}<p>${escapeHtml(t("agent.selectConversation"))}</p></div></aside>`;
   }
 
   return `
-    <aside class="agent-panel" aria-label="لوحة الوكيل وملخص العميل">
+    <aside class="agent-panel">
       <header class="agent-header">
         <div class="panel-tabs" role="tablist">
-          <button class="panel-tab ${tab === "agent" ? "is-active" : ""}" data-action="set-panel-tab" data-tab="agent" role="tab" aria-selected="${tab === "agent"}">${icon("sparkles", 14)} الوكيل</button>
-          <button class="panel-tab ${tab === "profile" ? "is-active" : ""}" data-action="set-panel-tab" data-tab="profile" role="tab" aria-selected="${tab === "profile"}">${icon("user", 14)} ملخص العميل</button>
+          <button class="panel-tab ${tab === "agent" ? "is-active" : ""}" data-action="set-panel-tab" data-tab="agent" role="tab" aria-selected="${tab === "agent"}">${icon("sparkles", 14)} ${escapeHtml(t("agent.tabAgent"))}</button>
+          <button class="panel-tab ${tab === "profile" ? "is-active" : ""}" data-action="set-panel-tab" data-tab="profile" role="tab" aria-selected="${tab === "profile"}">${icon("user", 14)} ${escapeHtml(t("agent.tabProfile"))}</button>
         </div>
-        <button class="icon-btn" data-action="toggle-panel" title="إغلاق اللوحة (Ctrl+J)" aria-label="إغلاق لوحة الوكيل">${icon("panelRight", 17)}</button>
+        <button class="icon-btn" data-action="toggle-panel" title="${escapeHtml(t("chat.togglePanel"))}" aria-label="${escapeHtml(t("chat.togglePanel"))}">${icon("panelRight", 17)}</button>
       </header>
       ${tab === "profile" ? renderProfileSummary(state, customer) : renderAgentTab(state, conversation, customer, draft)}
     </aside>

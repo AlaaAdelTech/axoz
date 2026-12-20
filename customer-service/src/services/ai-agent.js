@@ -1,5 +1,17 @@
+/**
+ * Local copilot suggestion generator.
+ *
+ * توثيق عربي:
+ * - يولّد اقتراحات الردود والملخصات من سياق المحادثة والسياسات المعتمدة.
+ * - كل النصوص تُترجم عبر i18n لتتبع لغة OpenClaw.
+ *
+ * English documentation:
+ * - Generates reply drafts and summaries from conversation context and policies.
+ * - All copy goes through i18n so it follows OpenClaw's language.
+ */
 import { POLICIES } from "../data/mock-data.js";
-import { formatCurrency } from "../utils/dom.js";
+import { t } from "../i18n/index.js";
+import { formatCurrency, statusLabel } from "../utils/dom.js";
 
 function lastCustomerMessage(conversation) {
   return [...(conversation?.messages || [])]
@@ -9,16 +21,22 @@ function lastCustomerMessage(conversation) {
 
 function detectIntent(text) {
   const value = String(text || "");
-  if (/شحن|توصيل|مدة|يوصل|تتبع/.test(value)) return "shipping";
-  if (/استبدال|استرجاع|مقاس|ترجيع/.test(value)) return "returns";
-  if (/سعر|بكام|كم|تكلفة|خصم/.test(value)) return "pricing";
-  if (/طلب|أوردر|فاتورة|حالة/.test(value)) return "order";
-  if (/إلغاء|ألغي/.test(value)) return "cancel";
+  if (/شحن|توصيل|مدة|يوصل|تتبع|ship|deliver|track/i.test(value)) return "shipping";
+  if (/استبدال|استرجاع|مقاس|ترجيع|exchange|return|size/i.test(value)) return "returns";
+  if (/سعر|بكام|كم|تكلفة|خصم|price|cost|discount/i.test(value)) return "pricing";
+  if (/إلغاء|ألغي|cancel/i.test(value)) return "cancel";
+  if (/طلب|أوردر|فاتورة|حالة|order|invoice|status/i.test(value)) return "order";
   return "general";
 }
 
-function policyById(id) {
-  return POLICIES.find((policy) => policy.id === id);
+function policyTitle(id) {
+  const found = POLICIES.find((policy) => policy.id === id);
+  return found ? t(`policies.${id}.title`) : id;
+}
+
+function policySummary(id) {
+  const found = POLICIES.find((policy) => policy.id === id);
+  return found ? t(`policies.${id}.summary`) : "";
 }
 
 export function extractOrderData(customer, conversation) {
@@ -46,87 +64,124 @@ export function summarizeConversation(conversation, customer) {
   const incoming = messages.filter((message) => message.type === "customer").length;
   const agentMessages = messages.filter((message) => message.type === "agent").length;
   const notes = messages.filter((message) => message.type === "note").length;
-  const lastIncoming = lastCustomerMessage(conversation) || conversation?.preview || "لا توجد رسالة واردة";
+  const lastIncoming = lastCustomerMessage(conversation) || conversation?.preview || "—";
   const order = customer?.orders?.[0];
   return [
-    `العميل: ${customer?.name || "غير معروف"} — ${customer?.city || ""}`,
-    `آخر طلب للعميل: ${lastIncoming}`,
-    order ? `الطلب الحالي: #${order.id} (${order.status}) بقيمة ${formatCurrency(order.total, order.currency)}` : "لا يوجد طلب مرتبط حالياً.",
-    `عدد الرسائل: ${incoming} واردة، ${agentMessages} صادرة، ${notes} ملاحظة داخلية.`,
-    "الإجراء المقترح: تأكيد معلومات الشحن/الطلب وإرسال رقم التتبع عند الشحن.",
+    t("ai.summary.customer", { name: customer?.name || "—", city: customer?.city || "" }),
+    t("ai.summary.lastMessage", { message: lastIncoming }),
+    order
+      ? t("ai.summary.currentOrder", {
+          orderId: order.id,
+          status: statusLabel(order.status),
+          total: formatCurrency(order.total, order.currency),
+        })
+      : t("ai.summary.noOrder"),
+    t("ai.summary.counts", {
+      incoming,
+      outgoing: agentMessages,
+      notes,
+    }),
+    t("ai.summary.nextStep"),
   ].join("\n");
 }
 
 export function generateSuggestion({ customer, conversation, mode = "suggest", instruction = "" }) {
   const intent = detectIntent(`${lastCustomerMessage(conversation)} ${instruction}`);
   const order = extractOrderData(customer, conversation);
-  const name = customer?.name?.split(" ")[0] || "عميلنا العزيز";
-  const city = customer?.city || "القاهرة";
+  const name = customer?.name?.split(" ")[0] || "";
+  const city = customer?.city || "";
   const currency = order?.currency || "EGP";
 
   if (mode === "summarize") {
+    const summary = summarizeConversation(conversation, customer);
     return {
-      title: "ملخص المحادثة",
-      rationale: "ملخص سريع للنقاط الرئيسية والإجراء التالي.",
-      draft: summarizeConversation(conversation, customer),
-      sources: [{ id: "conversation", label: "المحادثة الحالية", kind: "conversation" }],
+      title: t("ai.summary.title"),
+      rationale: t("ai.summary.rationale"),
+      draft: summary,
+      sources: [{ id: "conversation", label: t("ai.source.conversation"), kind: "conversation" }],
       extractedOrder: order,
-      summary: summarizeConversation(conversation, customer),
+      summary,
     };
   }
 
   if (intent === "shipping") {
-    const shippingPolicy = policyById("shipping");
     return {
-      title: "اقترح رداً على سؤال الشحن",
-      rationale: `بناءً على سياسة الشحن وعنوان العميلة في ${city}، هذه مسودة مقترحة:`,
-      draft: `أهلاً ${name}، الشحن إلى ${city} يستغرق من يومين إلى 3 أيام عمل، وسنرسل لك رقم التتبع فور خروج الطلب.`,
+      title: t("ai.shipping.title"),
+      rationale: t("ai.shipping.rationale", { city }),
+      draft: t("ai.shipping.draft", { name, city }),
       sources: [
-        { id: "shipping", label: shippingPolicy?.title || "سياسة الشحن", kind: "policy" },
-        ...(order ? [{ id: order.id, label: `طلب ${order.id}`, kind: "order" }] : []),
+        { id: "shipping", label: policyTitle("shipping"), kind: "policy" },
+        ...(order ? [{ id: order.id, label: `#${order.id}`, kind: "order" }] : []),
       ],
       extractedOrder: order,
-      summary: shippingPolicy?.summary,
+      summary: policySummary("shipping"),
     };
   }
 
   if (intent === "returns") {
-    const returnsPolicy = policyById("returns");
     return {
-      title: "اقترح رداً على طلب الاستبدال",
-      rationale: "بناءً على سياسة الاستبدال والاسترجاع، هذه مسودة مقترحة:",
-      draft: `أهلاً ${name}، يمكن الاستبدال خلال 14 يوماً من الاستلام بشرط بقاء المنتج بحالته الأصلية مع الفاتورة. أرسل لنا رقم الطلب وسنرتب الاستبدال.`,
-      sources: [{ id: "returns", label: returnsPolicy?.title || "سياسة الاستبدال", kind: "policy" }],
+      title: t("ai.returns.title"),
+      rationale: t("ai.returns.rationale"),
+      draft: t("ai.returns.draft", { name }),
+      sources: [{ id: "returns", label: policyTitle("returns"), kind: "policy" }],
       extractedOrder: order,
-      summary: returnsPolicy?.summary,
+      summary: policySummary("returns"),
     };
   }
 
   if (intent === "pricing") {
     return {
-      title: "اقترح رداً على استفسار السعر",
-      rationale: "بناءً على بيانات الطلب الأخير وسياسة الأسعار، هذه مسودة مقترحة:",
+      title: t("ai.pricing.title"),
+      rationale: t("ai.pricing.rationale"),
       draft: order
-        ? `أهلاً ${name}، المنتج متوفر بسعر ${formatCurrency(order.total, currency)}. هل ترغب أن نكمل الطلب على واتساب؟`
-        : `أهلاً ${name}، يسعدنا إفادتك بالسعر والتفاصيل. أخبرنا بالمنتج والمقاس المطلوب.`,
-      sources: order ? [{ id: order.id, label: `طلب ${order.id}`, kind: "order" }] : [],
+        ? t("ai.pricing.draftOrder", {
+            name,
+            total: formatCurrency(order.total, currency),
+          })
+        : t("ai.pricing.draft", { name }),
+      sources: order ? [{ id: order.id, label: `#${order.id}`, kind: "order" }] : [],
       extractedOrder: order,
     };
   }
 
-  if (intent === "order" || intent === "cancel") {
-    const orderPolicy = policyById("orders");
+  if (intent === "cancel") {
     return {
-      title: intent === "cancel" ? "اقترح رداً على طلب الإلغاء" : "اقترح رداً على استفسار الطلب",
-      rationale: "بناءً على بيانات الطلب وسياسة الطلبات، هذه مسودة مقترحة:",
+      title: t("ai.cancel.title"),
+      rationale: t("ai.cancel.rationale"),
       draft: order
-        ? intent === "cancel"
-          ? `أهلاً ${name}، يمكن إلغاء الطلب #${order.id} قبل خروجه من المستودع. هل تؤكد رغبتك في الإلغاء الآن؟`
-          : `أهلاً ${name}، طلبك #${order.id} حالته الحالية: ${order.status}. ${order.tracking ? `رقم التتبع: ${order.tracking}.` : "سيصلك رقم التتبع فور الشحن."}`
-        : `أهلاً ${name}، أرسل لنا رقم الطلب وسنتحقق من حالته فوراً.`,
+        ? t("ai.cancel.draft", { name, orderId: order.id })
+        : t("ai.order.draftNoOrder", { name }),
       sources: [
-        { id: "orders", label: orderPolicy?.title || "سياسة الطلبات", kind: "policy" },
-        ...(order ? [{ id: order.id, label: `طلب ${order.id}`, kind: "order" }] : []),
+        { id: "orders", label: policyTitle("orders"), kind: "policy" },
+        ...(order ? [{ id: order.id, label: `#${order.id}`, kind: "order" }] : []),
+      ],
+      extractedOrder: order,
+    };
+  }
+
+  if (intent === "order") {
+    let draft = t("ai.order.draftNoOrder", { name });
+    if (order) {
+      draft = order.tracking
+        ? t("ai.order.draftWithTracking", {
+            name,
+            orderId: order.id,
+            status: statusLabel(order.status),
+            tracking: order.tracking,
+          })
+        : t("ai.order.draftWithoutTracking", {
+            name,
+            orderId: order.id,
+            status: statusLabel(order.status),
+          });
+    }
+    return {
+      title: t("ai.order.title"),
+      rationale: t("ai.order.rationale"),
+      draft,
+      sources: [
+        { id: "orders", label: policyTitle("orders"), kind: "policy" },
+        ...(order ? [{ id: order.id, label: `#${order.id}`, kind: "order" }] : []),
       ],
       extractedOrder: order,
     };
@@ -134,32 +189,26 @@ export function generateSuggestion({ customer, conversation, mode = "suggest", i
 
   if (instruction.trim()) {
     return {
-      title: "اقتراح بناءً على تعليماتك",
-      rationale: `تم توليد الرد وفق التعليمات: «${instruction.trim()}»`,
-      draft: `أهلاً ${name}، ${instruction.trim()}. يسعدنا مساعدتك في أي استفسار آخر.`,
-      sources: [{ id: "instruction", label: "تعليمات الوكيل", kind: "instruction" }],
+      title: t("ai.instruction.title"),
+      rationale: t("ai.instruction.rationale", { instruction: instruction.trim() }),
+      draft: t("ai.instruction.draft", { name, instruction: instruction.trim() }),
+      sources: [{ id: "instruction", label: t("ai.source.instruction"), kind: "instruction" }],
       extractedOrder: order,
     };
   }
 
   return {
-    title: "اقترح رداً مناسباً",
-    rationale: `بناءً على آخر رسالة من ${name} وسجل المحادثة، هذه مسودة مقترحة:`,
-    draft: `أهلاً ${name}، شكراً لتواصلك معنا. ${order ? `بخصوص طلبك #${order.id}، ` : ""}كيف يمكننا مساعدتك اليوم؟`,
-    sources: order ? [{ id: order.id, label: `طلب ${order.id}`, kind: "order" }] : [],
+    title: t("ai.general.title"),
+    rationale: t("ai.general.rationale", { name }),
+    draft: order
+      ? t("ai.general.draftWithOrder", { name, orderId: order.id })
+      : t("ai.general.draft", { name }),
+    sources: order ? [{ id: order.id, label: `#${order.id}`, kind: "order" }] : [],
     extractedOrder: order,
   };
 }
 
 export function detectIntentForUi(text) {
   const intent = detectIntent(text);
-  const labels = {
-    shipping: "شحن",
-    returns: "استبدال/استرجاع",
-    pricing: "سعر",
-    order: "طلب",
-    cancel: "إلغاء",
-    general: "عام",
-  };
-  return { intent, label: labels[intent] };
+  return { intent, label: t(`ai.intent.${intent}`) };
 }

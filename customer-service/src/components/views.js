@@ -1,5 +1,9 @@
-import { CHANNELS } from "../data/mock-data.js";
-import { getCustomer, listUnifiedProfiles } from "../services/unified-profile.js";
+/**
+ * Workspace views: customers list, customer profile page, orders and connectors.
+ * عروض مساحة العمل: قائمة العملاء وصفحة الملف والطلبات والموصلات.
+ */
+import { listUnifiedProfiles } from "../services/unified-profile.js";
+import { t } from "../i18n/index.js";
 import {
   channelLabel,
   escapeHtml,
@@ -8,8 +12,11 @@ import {
   initials,
   statusLabel,
   statusTone,
+  tierLabel,
 } from "../utils/dom.js";
 import { icon } from "./icons.js";
+import { renderConnectorsView } from "./connectors-view.js";
+import { renderCustomerProfilePage } from "./customer-profile.js";
 
 function pageHeader(title, subtitle, actions = "") {
   return `
@@ -23,9 +30,9 @@ function pageHeader(title, subtitle, actions = "") {
   `;
 }
 
-function renderCustomersView(state) {
+function renderCustomersList(state) {
   const query = (state.customersSearch || "").trim().toLowerCase();
-  const profiles = listUnifiedProfiles(state.conversations).filter((profile) => {
+  const profiles = listUnifiedProfiles(state.conversations, state.customers).filter((profile) => {
     if (!query) return true;
     return [profile.name, profile.phone, profile.email, profile.city, ...(profile.tags || [])]
       .filter(Boolean)
@@ -36,44 +43,44 @@ function renderCustomersView(state) {
   return `
     <div class="view-shell">
       ${pageHeader(
-        "العملاء",
-        "ملفات العملاء الموحدة المجمعة من كل القنوات والطلبات.",
-        `<button class="btn btn-secondary btn-sm" data-action="show-toast" data-message="تصدير ملفات العملاء تجريبي">${icon("download", 14)} تصدير</button>`,
+        t("customers.title"),
+        t("customers.subtitle"),
+        `<button class="btn btn-primary btn-sm" data-action="start-create-customer">${icon("plus", 14)} ${escapeHtml(t("customers.add"))}</button>
+         <button class="btn btn-secondary btn-sm" data-action="export-customers">${icon("download", 14)} ${escapeHtml(t("common.export"))}</button>`,
       )}
       <div class="view-toolbar">
         <label class="search-field wide" for="customers-search">
           ${icon("search", 16)}
-          <input id="customers-search" type="search" placeholder="ابحث بالاسم أو الهاتف أو المدينة..." value="${escapeHtml(state.customersSearch || "")}" data-input="customers-search" />
+          <input id="customers-search" type="search" placeholder="${escapeHtml(t("customers.searchPlaceholder"))}" value="${escapeHtml(state.customersSearch || "")}" data-input="customers-search" />
         </label>
-        <span class="view-count">${formatNumber(profiles.length)} عميل</span>
+        <span class="view-count">${escapeHtml(t("customers.count", { count: formatNumber(profiles.length) }))}</span>
       </div>
       <div class="customer-grid">
         ${profiles
-          .slice(0, 24)
           .map(
             (profile) => `
           <button class="customer-card" data-action="open-profile" data-customer-id="${escapeHtml(profile.id)}">
             <div class="customer-card-head">
-              <span class="avatar" style="--avatar-color:${escapeHtml(profile.color || "#4c8dff")}">${escapeHtml(initials(profile.name))}</span>
+              <span class="avatar">${escapeHtml(initials(profile.name))}</span>
               <div>
                 <strong>${escapeHtml(profile.name)}</strong>
-                <span>${escapeHtml(profile.city || "—")} · ${escapeHtml(profile.tier || "عميل")}</span>
+                <span>${escapeHtml(profile.city || "—")} · ${escapeHtml(tierLabel(profile.tier))}</span>
               </div>
               <span class="completeness">${profile.metrics.completeness}%</span>
             </div>
-            <div class="customer-card-tags">${(profile.tags || []).slice(0, 3).map((tag) => `<span class="tag-pill">${escapeHtml(tag)}</span>`).join("") || '<span class="muted-text">بدون وسوم</span>'}</div>
+            <div class="customer-card-tags">${(profile.tags || []).slice(0, 3).map((tag) => `<span class="tag-pill">${escapeHtml(tag)}</span>`).join("") || `<span class="muted-text">${escapeHtml(t("customers.noTags"))}</span>`}</div>
             <div class="customer-card-stats">
-              <span><strong>${formatNumber(profile.metrics.totalOrders)}</strong> طلب</span>
+              <span><strong>${formatNumber(profile.metrics.totalOrders)}</strong> ${escapeHtml(t("customers.orders"))}</span>
               <span><strong>${escapeHtml(formatCurrency(profile.metrics.totalValue))}</strong></span>
             </div>
             <div class="customer-card-foot">
               <span>${icon("phone", 12)} ${escapeHtml(profile.phone || "—")}</span>
-              <span>${icon("message", 12)} ${formatNumber(profile.metrics.conversations)} محادثة</span>
+              <span>${icon("message", 12)} ${formatNumber(profile.metrics.conversations)} ${escapeHtml(t("customers.conversations"))}</span>
             </div>
           </button>
         `,
           )
-          .join("")}
+          .join("") || `<div class="empty-state"><span class="empty-icon">${icon("users", 22)}</span><strong>${escapeHtml(t("inbox.emptyTitle"))}</strong><p>${escapeHtml(t("inbox.emptyText"))}</p></div>`}
       </div>
     </div>
   `;
@@ -81,11 +88,11 @@ function renderCustomersView(state) {
 
 function renderOrdersView(state) {
   const statusFilters = [
-    { id: "all", label: "الكل" },
-    { id: "processing", label: "قيد التجهيز" },
-    { id: "shipped", label: "قيد الشحن" },
-    { id: "delivered", label: "تم التسليم" },
-    { id: "cancelled", label: "ملغي" },
+    { id: "all", label: t("orders.filter.all") },
+    { id: "processing", label: t("orders.filter.processing") },
+    { id: "shipped", label: t("orders.filter.shipped") },
+    { id: "delivered", label: t("orders.filter.delivered") },
+    { id: "cancelled", label: t("orders.filter.cancelled") },
   ];
   const orders = state.customers
     .flatMap((customer) => (customer.orders || []).map((order) => ({ ...order, customer })))
@@ -94,7 +101,7 @@ function renderOrdersView(state) {
 
   return `
     <div class="view-shell">
-      ${pageHeader("الطلبات", "كل الطلبات المجمعة من القنوات مع حالة الشحن ورقم التتبع.")}
+      ${pageHeader(t("orders.title"), t("orders.subtitle"))}
       <div class="view-toolbar">
         <div class="filter-tabs inline">
           ${statusFilters
@@ -103,19 +110,19 @@ function renderOrdersView(state) {
             )
             .join("")}
         </div>
-        <span class="view-count">${formatNumber(orders.length)} طلب</span>
+        <span class="view-count">${escapeHtml(t("orders.count", { count: formatNumber(orders.length) }))}</span>
       </div>
       <div class="table-card">
         <table class="data-table">
           <thead>
             <tr>
-              <th>الطلب</th>
-              <th>العميل</th>
-              <th>المنتجات</th>
-              <th>القناة</th>
-              <th>التاريخ</th>
-              <th>الحالة</th>
-              <th>الإجمالي</th>
+              <th>${escapeHtml(t("orders.colOrder"))}</th>
+              <th>${escapeHtml(t("orders.colCustomer"))}</th>
+              <th>${escapeHtml(t("orders.colProducts"))}</th>
+              <th>${escapeHtml(t("orders.colChannel"))}</th>
+              <th>${escapeHtml(t("orders.colDate"))}</th>
+              <th>${escapeHtml(t("orders.colStatus"))}</th>
+              <th>${escapeHtml(t("orders.colTotal"))}</th>
             </tr>
           </thead>
           <tbody>
@@ -134,7 +141,7 @@ function renderOrdersView(state) {
                 </tr>
               `,
                 )
-                .join("") || '<tr><td colspan="7"><div class="empty-state compact">لا توجد طلبات مطابقة.</div></td></tr>'
+                .join("") || `<tr><td colspan="7"><div class="empty-state compact">${escapeHtml(t("orders.empty"))}</div></td></tr>`
             }
           </tbody>
         </table>
@@ -143,125 +150,11 @@ function renderOrdersView(state) {
   `;
 }
 
-function renderAnalyticsView(state) {
-  const conversations = state.conversations;
-  const total = conversations.length;
-  const unread = conversations.reduce((sum, conv) => sum + Number(conv.unread || 0), 0);
-  const assigned = conversations.filter((conv) => conv.assignedToMe).length;
-  const channelCounts = CHANNELS.map((channel) => ({
-    ...channel,
-    count: conversations.filter((conv) => conv.channel === channel.id).length,
-  }));
-  const maxCount = Math.max(...channelCounts.map((c) => c.count), 1);
-  const kpis = [
-    { label: "محادثات الصندوق", value: formatNumber(total), hint: "كل القنوات", icon: "inbox" },
-    { label: "رسائل غير مقروءة", value: formatNumber(unread), hint: "تحتاج رداً", icon: "bell" },
-    { label: "مسندة إليك", value: formatNumber(assigned), hint: "أولوية عالية", icon: "user" },
-    { label: "متوسط زمن الرد", value: "1.8 د", hint: "آخر 7 أيام", icon: "clock" },
-    { label: "رضا العملاء", value: "94%", hint: "استبيان بعد الحل", icon: "star" },
-    { label: "نسبة الحل من أول رد", value: "81%", hint: "تحسن 4%", icon: "checkCheck" },
-  ];
-  return `
-    <div class="view-shell">
-      ${pageHeader("التحليلات", "مؤشرات أداء فريق خدمة العملاء والصندوق الموحد.")}
-      <div class="analytics-kpis">
-        ${kpis
-          .map(
-            (kpi) => `
-          <div class="analytics-kpi">
-            <span class="kpi-icon">${icon(kpi.icon, 17)}</span>
-            <span class="kpi-label">${escapeHtml(kpi.label)}</span>
-            <strong>${escapeHtml(kpi.value)}</strong>
-            <small>${escapeHtml(kpi.hint)}</small>
-          </div>
-        `,
-          )
-          .join("")}
-      </div>
-      <div class="analytics-grid">
-        <section class="chart-card">
-          <div class="section-heading">${icon("layers", 15)} توزيع المحادثات حسب القناة</div>
-          <div class="bar-list">
-            ${channelCounts
-              .map(
-                (channel) => `
-              <div class="bar-row">
-                <span class="bar-label">${escapeHtml(channel.label)}</span>
-                <div class="bar-track"><span style="width:${Math.round((channel.count / maxCount) * 100)}%;--bar-color:${channel.color}"></span></div>
-                <strong>${formatNumber(channel.count)}</strong>
-              </div>
-            `,
-              )
-              .join("")}
-          </div>
-        </section>
-        <section class="chart-card">
-          <div class="section-heading">${icon("bot", 15)} أداء الوكيل الذكي</div>
-          <div class="insight-list">
-            <div class="insight-row"><span>مسودات مقترحة</span><strong>${formatNumber(total)}</strong></div>
-            <div class="insight-row"><span>مسودات مُدرجة</span><strong>18</strong></div>
-            <div class="insight-row"><span>طلبات مستخرجة</span><strong>7</strong></div>
-            <div class="insight-row"><span>متوسط توفير الوقت</span><strong>42 ثانية / رد</strong></div>
-          </div>
-          <p class="agent-footnote">${icon("shield", 12)} أرقام تجريبية محلية لا تُرسل لأي خدمة خارجية.</p>
-        </section>
-      </div>
-    </div>
-  `;
-}
-
-function renderConnectorsView(state) {
-  const connectors = state.connectors || [];
-  return `
-    <div class="view-shell">
-      ${pageHeader(
-        "الموصلات",
-        "طبقة تكامل موحدة جاهزة لربط القنوات والطلبات وCRM لاحقاً دون تعديل الواجهة.",
-        `<span class="tag-pill soft">${icon("shield", 12)} معزولة عن نواة OpenClaw</span>`,
-      )}
-      <div class="connector-grid">
-        ${connectors
-          .map(
-            (connector) => `
-          <article class="connector-card ${connector.connected ? "is-connected" : ""}">
-            <div class="connector-head">
-              <span class="connector-icon" style="--connector-color:${escapeHtml(connector.color || "#4c8dff")}">${icon(connector.icon || "plug", 20)}</span>
-              <div>
-                <h3>${escapeHtml(connector.name)}</h3>
-                <span class="connector-kind">${escapeHtml(connector.kind)} · ${escapeHtml(connector.mode === "mock" ? "وضع تجريبي" : "جاهز للربط")}</span>
-              </div>
-              <span class="status-badge tone-${connector.connected ? "success" : "neutral"}">${connector.connected ? "متصل" : "غير متصل"}</span>
-            </div>
-            <p class="connector-desc">${escapeHtml(connector.description)}</p>
-            <div class="capability-list">${(connector.capabilities || []).map((cap) => `<span class="tag-pill">${escapeHtml(cap)}</span>`).join("")}</div>
-            <div class="connector-foot">
-              <span class="muted-text">${icon("link", 12)} واجهة الموصل: ${escapeHtml(connector.id)}</span>
-              <button class="btn ${connector.connected ? "btn-ghost" : "btn-primary"} btn-sm" data-action="toggle-connector" data-id="${escapeHtml(connector.id)}" data-connected="${connector.connected ? "true" : "false"}">
-                ${connector.connected ? "فصل" : "ربط"}
-              </button>
-            </div>
-          </article>
-        `,
-          )
-          .join("")}
-      </div>
-      <div class="connector-note">
-        ${icon("database", 16)}
-        <div>
-          <strong>جاهز للموصلات الحقيقية</strong>
-          <p>كل موصل يطبق العقد نفسه في <code>src/services/connectors.js</code> (connect / disconnect / health / sendMessage / syncCustomer / syncOrders). استبدال المحول التجريبي بموصل حقيقي لا يغيّر أي مكوّن واجهة.</p>
-        </div>
-      </div>
-    </div>
-  `;
-}
-
 export function renderWorkspaceView(state) {
-  if (state.view === "customers") return renderCustomersView(state);
+  if (state.view === "customers") {
+    return state.selectedCustomerId ? renderCustomerProfilePage(state) : renderCustomersList(state);
+  }
   if (state.view === "orders") return renderOrdersView(state);
-  if (state.view === "analytics") return renderAnalyticsView(state);
   if (state.view === "connectors") return renderConnectorsView(state);
   return "";
 }
-
-export { getCustomer };

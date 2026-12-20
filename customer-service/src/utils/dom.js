@@ -1,3 +1,16 @@
+/**
+ * Shared DOM/formatting helpers.
+ *
+ * توثيق عربي:
+ * - التنسيق الرقمي والتواريخ يتبع لغة OpenClaw المحلية (`ar` أو `en`).
+ * - ألوان القنوات موحّدة بهوية OpenClaw (لهجة واحدة) بدلاً من ألوان متعددة.
+ *
+ * English documentation:
+ * - Number/date formatting follows the inherited OpenClaw locale (`ar` or `en`).
+ * - Channel accents are unified to the OpenClaw brand accent instead of multicolor.
+ */
+import { getLocale, t } from "../i18n/index.js";
+
 export function escapeHtml(value) {
   return String(value ?? "")
     .replaceAll("&", "&amp;")
@@ -7,23 +20,40 @@ export function escapeHtml(value) {
     .replaceAll("'", "&#39;");
 }
 
+function intlLocale() {
+  return getLocale() === "ar" ? "ar-EG" : "en-US";
+}
+
 export function formatCurrency(value, currency = "EGP") {
   const number = Number(value || 0);
-  const formatted = new Intl.NumberFormat("ar-EG", { maximumFractionDigits: 0 }).format(number);
-  const symbol = currency === "EGP" ? "ج.م" : currency;
+  const formatted = new Intl.NumberFormat(intlLocale(), { maximumFractionDigits: 0 }).format(number);
+  const symbol = currency === "EGP" ? (getLocale() === "ar" ? "ج.م" : "EGP") : currency;
   return `${formatted} ${symbol}`;
 }
 
 export function formatNumber(value) {
-  return new Intl.NumberFormat("ar-EG").format(Number(value || 0));
+  return new Intl.NumberFormat(intlLocale()).format(Number(value || 0));
 }
 
 export function nowTime() {
-  return new Intl.DateTimeFormat("ar-EG", {
+  return new Intl.DateTimeFormat(intlLocale(), {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
   }).format(new Date());
+}
+
+export function formatDateTime(value) {
+  if (!value) return "";
+  const date = typeof value === "string" ? new Date(value) : value;
+  if (Number.isNaN(date.getTime())) return String(value);
+  return new Intl.DateTimeFormat(intlLocale(), {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(date);
 }
 
 export function uid(prefix = "id") {
@@ -61,14 +91,8 @@ export function initials(name) {
 }
 
 export function statusLabel(status) {
-  const map = {
-    delivered: "تم التسليم",
-    shipped: "قيد الشحن",
-    processing: "قيد التجهيز",
-    cancelled: "ملغي",
-    returned: "مرتجع",
-  };
-  return map[status] || status || "غير معروف";
+  const key = `status.${status || "unknown"}`;
+  return t(key);
 }
 
 export function statusTone(status) {
@@ -83,15 +107,7 @@ export function statusTone(status) {
 }
 
 export function channelLabel(channel) {
-  const map = {
-    whatsapp: "واتساب",
-    instagram: "إنستغرام",
-    salla: "سلة",
-    store: "المتجر",
-    email: "البريد",
-    web: "المحادثة المباشرة",
-  };
-  return map[channel] || channel;
+  return t(`channels.${channel || "web"}`);
 }
 
 export function channelIcon(channel) {
@@ -106,14 +122,16 @@ export function channelIcon(channel) {
   return map[channel] || "message";
 }
 
-export function channelColor(channel) {
+export function channelColor() {
+  return "var(--accent)";
+}
+
+export function tierLabel(tier) {
   const map = {
-    whatsapp: "var(--green)",
-    instagram: "var(--magenta)",
-    salla: "var(--orange)",
-    store: "var(--blue)",
-    email: "var(--cyan)",
-    web: "var(--accent)",
+    "ذهبي": "tiers.gold",
+    "فضي": "tiers.silver",
+    "عادي": "tiers.regular",
+    "VIP": "tiers.vip",
   };
-  return map[channel] || "var(--accent)";
+  return map[tier] ? t(map[tier]) : tier || "";
 }

@@ -1,7 +1,18 @@
+/**
+ * Unified customer profile aggregator.
+ *
+ * توثيق عربي:
+ * - يجمع الهوية والقنوات والطلبات والملاحظات والنشاط في ملف موحد واحد.
+ * - هذا الملف هو المصدر الوحيد لبيانات العميل التي تعرضها الواجهة.
+ *
+ * English documentation:
+ * - Aggregates identity, channels, orders, notes and activity into one profile.
+ * - This module is the single source of truth for customer profile data.
+ */
 import { CUSTOMERS } from "../data/mock-data.js";
 
-export function getCustomer(customerId) {
-  return CUSTOMERS.find((customer) => customer.id === customerId) || null;
+export function getCustomer(customerId, customers = CUSTOMERS) {
+  return (customers || CUSTOMERS).find((customer) => customer.id === customerId) || null;
 }
 
 /**
@@ -9,8 +20,8 @@ export function getCustomer(customerId) {
  * and activity across all conversations. This is the single source of truth
  * that future CRM/connectors can hydrate or sync.
  */
-export function buildUnifiedProfile(customerId, conversations = []) {
-  const customer = getCustomer(customerId);
+export function buildUnifiedProfile(customerId, conversations = [], customers = CUSTOMERS) {
+  const customer = getCustomer(customerId, customers);
   if (!customer) return null;
 
   const customerConversations = conversations.filter((conv) => conv.customerId === customerId);
@@ -78,6 +89,6 @@ export function buildUnifiedProfile(customerId, conversations = []) {
   };
 }
 
-export function listUnifiedProfiles(conversations = []) {
-  return CUSTOMERS.map((customer) => buildUnifiedProfile(customer.id, conversations));
+export function listUnifiedProfiles(conversations = [], customers = CUSTOMERS) {
+  return (customers || CUSTOMERS).map((customer) => buildUnifiedProfile(customer.id, conversations, customers));
 }

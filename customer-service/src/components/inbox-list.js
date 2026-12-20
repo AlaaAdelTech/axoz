@@ -1,5 +1,10 @@
+/**
+ * Unified inbox conversation list.
+ * قائمة المحادثات الموحّدة؛ النصوص تتبع لغة OpenClaw عبر i18n.
+ */
 import { CHANNELS } from "../data/mock-data.js";
 import { getCustomer } from "../services/unified-profile.js";
+import { t } from "../i18n/index.js";
 import {
   channelColor,
   channelIcon,
@@ -34,13 +39,13 @@ export function renderInboxList(state) {
   const unreadCount = conversations.reduce((sum, conv) => sum + Number(conv.unread || 0), 0);
   const mineCount = conversations.filter((conv) => conv.assignedToMe).length;
   const filters = [
-    { id: "all", label: "الكل", count: allCount },
-    { id: "unread", label: "غير مقروءة", count: unreadCount },
-    { id: "mine", label: "مسندة لي", count: mineCount },
+    { id: "all", label: t("inbox.filter.all"), count: allCount },
+    { id: "unread", label: t("inbox.filter.unread"), count: unreadCount },
+    { id: "mine", label: t("inbox.filter.mine"), count: mineCount },
   ];
 
   const filtered = conversations.filter((conv) => {
-    const customer = getCustomer(conv.customerId);
+    const customer = getCustomer(conv.customerId, state.customers);
     if (state.activeFilter === "unread" && !conv.unread) return false;
     if (state.activeFilter === "mine" && !conv.assignedToMe) return false;
     return matchesSearch(conv, customer, state.searchQuery);
@@ -59,20 +64,20 @@ export function renderInboxList(state) {
 
   const channelStrip = CHANNELS.map(
     (channel) =>
-      `<span class="channel-dot" style="--channel-color:${channel.color}" title="${escapeHtml(channel.label)}">${icon(channel.icon, 12)}</span>`,
+      `<span class="channel-dot" style="--channel-color:${channelColor(channel.id)}" title="${escapeHtml(channelLabel(channel.id))}">${icon(channelIcon(channel.id), 12)}</span>`,
   ).join("");
 
   const rows = filtered
     .map((conv) => {
-      const customer = getCustomer(conv.customerId);
+      const customer = getCustomer(conv.customerId, state.customers);
       const active = conv.id === state.selectedConversationId;
-      const name = customer?.name || "عميل";
+      const name = customer?.name || "—";
       return `
         <button class="conversation-row ${active ? "is-active" : ""} ${conv.unread ? "is-unread" : ""}" data-action="select-conversation" data-id="${escapeHtml(conv.id)}">
           <span class="conversation-avatar">
-            <span class="avatar" style="--avatar-color:${escapeHtml(customer?.color || "#4c8dff")}">${escapeHtml(initials(name))}</span>
+            <span class="avatar" >${escapeHtml(initials(name))}</span>
             <span class="channel-badge" style="--channel-color:${channelColor(conv.channel)}" title="${escapeHtml(channelLabel(conv.channel))}">${icon(channelIcon(conv.channel), 11)}</span>
-            ${conv.customerId === "c-sara" ? '<span class="online-dot" title="متصلة الآن"></span>' : ""}
+            ${conv.customerId === "c-sara" ? `<span class="online-dot" title="${escapeHtml(t("chat.online"))}"></span>` : ""}
           </span>
           <span class="conversation-main">
             <span class="conversation-top">
@@ -81,14 +86,14 @@ export function renderInboxList(state) {
             </span>
             <span class="conversation-preview">${escapeHtml(conv.preview)}</span>
             <span class="conversation-meta">
-              <span class="mini-channel" style="color:${channelColor(conv.channel)}">${escapeHtml(channelLabel(conv.channel))}</span>
-              ${conv.assignedToMe ? `<span class="meta-pill mine" title="مسندة لي">${icon("user", 11)} أنت</span>` : ""}
+              <span class="mini-channel">${escapeHtml(channelLabel(conv.channel))}</span>
+              ${conv.assignedToMe ? `<span class="meta-pill mine" title="${escapeHtml(t("inbox.assignedYou"))}">${icon("user", 11)} ${escapeHtml(t("inbox.assignedYou"))}</span>` : ""}
               ${(conv.tags || []).slice(0, 1).map((tag) => `<span class="meta-pill">${escapeHtml(tag)}</span>`).join("")}
             </span>
           </span>
           <span class="conversation-end">
             ${conv.unread ? `<span class="unread-badge">${escapeHtml(conv.unread)}</span>` : ""}
-            ${conv.priority === "high" ? `<span class="priority-dot" title="أولوية عالية"></span>` : ""}
+            ${conv.priority === "high" ? '<span class="priority-dot" aria-hidden="true"></span>' : ""}
           </span>
         </button>
       `;
@@ -96,36 +101,35 @@ export function renderInboxList(state) {
     .join("");
 
   return `
-    <aside class="inbox-panel" aria-label="قائمة المحادثات">
+    <aside class="inbox-panel" aria-label="${escapeHtml(t("inbox.listAria"))}">
       <header class="panel-header inbox-header">
         <div class="panel-title-row">
           <div>
-            <h1 class="panel-title">الصندوق الموحّد</h1>
-            <p class="panel-subtitle">${CHANNELS.filter((c) => c.connected).length} قنوات مدمجة</p>
+            <h1 class="panel-title">${escapeHtml(t("inbox.title"))}</h1>
+            <p class="panel-subtitle">${escapeHtml(t("inbox.subtitle"))}</p>
           </div>
           <div class="header-actions">
-            <button class="icon-btn" data-action="show-toast" data-message="إنشاء محادثة جديدة غير متاح في النسخة التجريبية" title="محادثة جديدة" aria-label="محادثة جديدة">${icon("plus", 17)}</button>
-            <button class="icon-btn" data-action="toggle-list" title="إغلاق القائمة (Ctrl+B)" aria-label="إغلاق قائمة المحادثات">${icon("panelLeft", 17)}</button>
+            <button class="icon-btn" data-action="toggle-list" title="${escapeHtml(t("chat.toggleList"))}" aria-label="${escapeHtml(t("inbox.closeList"))}">${icon("panelLeft", 17)}</button>
           </div>
         </div>
-        <div class="channel-strip" aria-label="القنوات المدمجة">
+        <div class="channel-strip">
           <div class="channel-dots">${channelStrip}</div>
-          <span class="channel-strip-label">مدمجة ومتزامنة</span>
+          <span class="channel-strip-label">${escapeHtml(t("inbox.channels"))}</span>
         </div>
         <label class="search-field" for="inbox-search">
           ${icon("search", 16)}
-          <input id="inbox-search" type="search" placeholder="ابحث عن عميل أو محادثة أو طلب..." value="${escapeHtml(state.searchQuery)}" data-input="search" autocomplete="off" />
+          <input id="inbox-search" type="search" placeholder="${escapeHtml(t("inbox.searchPlaceholder"))}" value="${escapeHtml(state.searchQuery)}" data-input="search" autocomplete="off" />
           <kbd class="search-kbd">Ctrl K</kbd>
         </label>
-        <div class="filter-tabs" role="tablist" aria-label="فلاتر المحادثات">${tabs}</div>
+        <div class="filter-tabs" role="tablist">${tabs}</div>
       </header>
       <div class="conversation-list" role="list">
         ${
           rows ||
           `<div class="empty-state compact">
             <span class="empty-icon">${icon("search", 22)}</span>
-            <strong>لا توجد نتائج</strong>
-            <p>جرّب اسماً آخر أو كلمة مفتاحية من الرسالة.</p>
+            <strong>${escapeHtml(t("inbox.emptyTitle"))}</strong>
+            <p>${escapeHtml(t("inbox.emptyText"))}</p>
           </div>`
         }
       </div>

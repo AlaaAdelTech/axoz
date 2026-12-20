@@ -1,53 +1,147 @@
+/**
+ * Calm professional design tokens for the customer-service add-on.
+ *
+ * توثيق عربي:
+ * - لوحة ألوان هادئة (أزرق مخضر) موحدة للوضع الداكن والفاتح وتتبدل تلقائياً مع
+ *   ثيم OpenClaw (`data-theme-mode`) مع خلفية الثيم من OpenClaw.
+ * - الخط `Instrument Sans` منسوخ محلياً من أصول OpenClaw المفتوحة.
+ *
+ * English documentation:
+ * - Calm unified teal-blue palette for dark and light modes, switching with
+ *   OpenClaw's theme mode while keeping its theme artwork as a subtle backdrop.
+ * - `Instrument Sans` is copied locally from OpenClaw's open-source assets.
+ */
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("../assets/fonts/instrument-sans-latin.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   color-scheme: dark;
-  --bg: #080a0d;
-  --bg-soft: #0b0e12;
-  --panel: #0f1318;
-  --panel-2: #12171d;
-  --panel-3: #171d25;
-  --panel-hover: #1a212a;
-  --border: #222a34;
-  --border-soft: #1a2129;
-  --border-strong: #2f3946;
 
-  --text: #e9eff5;
-  --text-2: #b8c2ce;
-  --muted: #7c8795;
-  --muted-2: #5e6977;
+  --bg: #0d1216;
+  --bg-soft: #0a0f12;
+  --bg-accent: #131b21;
+  --bg-elevated: #162128;
+  --bg-hover: #1c2a33;
+  --panel: #0f161b;
+  --panel-2: #121c22;
+  --panel-3: #18252d;
+  --panel-hover: #1e2f39;
+  --border: #25343e;
+  --border-soft: #1a2831;
+  --border-strong: #334955;
 
-  --accent: #20a67c;
-  --accent-strong: #2ec496;
-  --accent-soft: rgba(32, 166, 124, 0.14);
-  --accent-border: rgba(32, 166, 124, 0.36);
+  --text: #cbd8df;
+  --text-2: #a9bac4;
+  --text-strong: #f1f7fa;
+  --muted: #8296a2;
+  --muted-2: #637581;
 
-  --blue: #4c8dff;
-  --blue-soft: rgba(76, 141, 255, 0.14);
-  --orange: #f59e0b;
-  --orange-soft: rgba(245, 158, 11, 0.14);
-  --magenta: #d946ef;
-  --magenta-soft: rgba(217, 70, 239, 0.14);
-  --red: #ef4444;
-  --red-soft: rgba(239, 68, 68, 0.14);
-  --green: #25d366;
-  --green-soft: rgba(37, 211, 102, 0.14);
-  --cyan: #22d3ee;
-  --purple: #8b5cf6;
-  --purple-soft: rgba(139, 92, 246, 0.15);
+  --accent: #5da8a1;
+  --accent-strong: #74bdb6;
+  --accent-soft: rgba(93, 168, 161, 0.12);
+  --accent-border: rgba(93, 168, 161, 0.35);
+  --accent-foreground: #07120f;
+  --primary: #3f8d86;
+  --primary-foreground: #f4fbf9;
+
+  --ok: #5bb98a;
+  --ok-soft: rgba(91, 185, 138, 0.12);
+  --ok-border: rgba(91, 185, 138, 0.32);
+  --warn: #c9a45c;
+  --warn-soft: rgba(201, 164, 92, 0.12);
+  --warn-border: rgba(201, 164, 92, 0.32);
+  --danger: #d98a8a;
+  --danger-soft: rgba(217, 138, 138, 0.12);
+  --danger-border: rgba(217, 138, 138, 0.32);
+  --info: #7aa9d6;
+  --info-soft: rgba(122, 169, 214, 0.12);
+  --info-border: rgba(122, 169, 214, 0.32);
+
+  /* Legacy aliases mapped to the calm accent/status tokens. */
+  --blue: var(--accent);
+  --blue-soft: var(--accent-soft);
+  --orange: var(--warn);
+  --orange-soft: var(--warn-soft);
+  --magenta: var(--accent);
+  --magenta-soft: var(--accent-soft);
+  --red: var(--danger);
+  --red-soft: var(--danger-soft);
+  --green: var(--ok);
+  --green-soft: var(--ok-soft);
+  --cyan: var(--accent);
+  --purple: var(--accent);
+  --purple-soft: var(--accent-soft);
 
   --radius-xs: 6px;
   --radius-sm: 8px;
-  --radius: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 22px;
+  --radius: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
 
-  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.3);
   --shadow-2: 0 14px 38px rgba(0, 0, 0, 0.48);
-  --shadow-accent: 0 6px 18px rgba(32, 166, 124, 0.22);
+  --shadow-accent: 0 6px 18px rgba(93, 168, 161, 0.16);
 
-  --font: "Noto Kufi Arabic", "Cairo", "Segoe UI", Tahoma, Arial, sans-serif;
-  --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --font-body: "Instrument Sans", "Noto Kufi Arabic", "Cairo", -apple-system,
+    BlinkMacSystemFont, "Segoe UI", Tahoma, Arial, sans-serif;
+  --font: var(--font-body);
+  --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
 
+  --app-background-image: url("../assets/themes/claw-dark.webp");
   --rail: 64px;
   --list-col: 332px;
   --panel-col: 372px;
+}
+
+:root[data-theme-mode="light"] {
+  color-scheme: light;
+  --bg: #f4f6f5;
+  --bg-soft: #edf2f0;
+  --bg-accent: #e6eeeb;
+  --bg-elevated: #ffffff;
+  --bg-hover: #e2ebe8;
+  --panel: #ffffff;
+  --panel-2: #f7faf8;
+  --panel-3: #eaf1ee;
+  --panel-hover: #dfe9e5;
+  --border: #d6e2dd;
+  --border-soft: #e5eeea;
+  --border-strong: #b8cbc3;
+
+  --text: #33443f;
+  --text-2: #435852;
+  --text-strong: #17241f;
+  --muted: #63766f;
+  --muted-2: #879892;
+
+  --accent: #2f7d75;
+  --accent-strong: #256860;
+  --accent-soft: rgba(47, 125, 117, 0.1);
+  --accent-border: rgba(47, 125, 117, 0.3);
+  --accent-foreground: #ffffff;
+  --primary: #2f7d75;
+  --primary-foreground: #ffffff;
+
+  --ok: #2f7a58;
+  --ok-soft: rgba(47, 122, 88, 0.1);
+  --ok-border: rgba(47, 122, 88, 0.28);
+  --warn: #8a6a2f;
+  --warn-soft: rgba(138, 106, 47, 0.1);
+  --warn-border: rgba(138, 106, 47, 0.28);
+  --danger: #a34b4b;
+  --danger-soft: rgba(163, 75, 75, 0.1);
+  --danger-border: rgba(163, 75, 75, 0.28);
+  --info: #3f6f9f;
+  --info-soft: rgba(63, 111, 159, 0.1);
+  --info-border: rgba(63, 111, 159, 0.28);
+
+  --shadow-1: 0 1px 2px rgba(35, 52, 47, 0.06);
+  --shadow-2: 0 12px 28px rgba(35, 52, 47, 0.12);
+  --shadow-accent: 0 6px 18px rgba(47, 125, 117, 0.14);
+  --app-background-image: url("../assets/themes/claw-light.webp");
 }

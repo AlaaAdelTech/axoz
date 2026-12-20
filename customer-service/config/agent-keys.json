@@ -1,0 +1,16 @@
+{
+  "keys": [
+    {
+      "id": "ops-primary",
+      "name": "Operations Agent",
+      "role": "read-write",
+      "key": "csa_live_7f3a9c2e1b6d4a8f"
+    },
+    {
+      "id": "support-automation",
+      "name": "Support Automation",
+      "role": "read-write",
+      "key": "csa_live_2d8e5b1c9f4a6e70"
+    }
+  ]
+}

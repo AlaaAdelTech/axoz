@@ -1,3 +1,14 @@
+/**
+ * Sample CRM data used by the standalone customer-service workspace.
+ *
+ * توثيق عربي:
+ * - بيانات العملاء والمحادثات والطلبات تجريبية لعرض الواجهة دون اتصال بأي خدمة.
+ * - نصوص الواجهة لا تُقرأ من هنا؛ الترجمة تأتي من `src/i18n/index.js`.
+ *
+ * English documentation:
+ * - Customers, conversations and orders are sample data for the standalone UI.
+ * - UI labels are not stored here; they come from `src/i18n/index.js`.
+ */
 export const CHANNELS = [
   { id: "whatsapp", label: "واتساب", icon: "whatsapp", color: "#25d366", connected: true },
   { id: "instagram", label: "إنستغرام", icon: "instagram", color: "#d946ef", connected: true },
@@ -567,86 +578,6 @@ const extraConversations = EXTRA_NAMES.map((_, index) => {
 });
 
 export const CONVERSATIONS = [...BASE_CONVERSATIONS, ...extraConversations];
-
-export const CONNECTORS = [
-  {
-    id: "whatsapp",
-    name: "واتساب للأعمال",
-    kind: "channel",
-    icon: "whatsapp",
-    color: "#25d366",
-    connected: true,
-    mode: "mock",
-    description: "استقبال وإرسال رسائل واتساب مع مزامنة جهات الاتصال.",
-    capabilities: ["رسائل نصية", "وسائط", "قوالب", "حالة التسليم"],
-  },
-  {
-    id: "instagram",
-    name: "إنستغرام",
-    kind: "channel",
-    icon: "instagram",
-    color: "#d946ef",
-    connected: true,
-    mode: "mock",
-    description: "الرسائل المباشرة والردود على القصص والإشارات.",
-    capabilities: ["DM", "ردود الستوري", "منشورات", "تعليقات"],
-  },
-  {
-    id: "salla",
-    name: "سلة",
-    kind: "commerce",
-    icon: "cart",
-    color: "#f59e0b",
-    connected: true,
-    mode: "mock",
-    description: "مزامنة الطلبات والمنتجات وحالات الشحن مع المتجر.",
-    capabilities: ["طلبات", "شحن", "عملاء", "منتجات"],
-  },
-  {
-    id: "store",
-    name: "المتجر الإلكتروني",
-    kind: "commerce",
-    icon: "store",
-    color: "#4c8dff",
-    connected: true,
-    mode: "mock",
-    description: "ربط سلة المتجر وبيانات المنتجات والطلبات.",
-    capabilities: ["طلبات", "سلات متروكة", "دفع", "مخزون"],
-  },
-  {
-    id: "email",
-    name: "البريد الإلكتروني",
-    kind: "channel",
-    icon: "mail",
-    color: "#22d3ee",
-    connected: true,
-    mode: "mock",
-    description: "صندوق بريد مشترك لرسائل الدعم والفواتير.",
-    capabilities: ["IMAP/SMTP", "مرفقات", "قوالب", "توجيه"],
-  },
-  {
-    id: "ai",
-    name: "الوكيل الذكي",
-    kind: "ai",
-    icon: "sparkles",
-    color: "#7c5cff",
-    connected: true,
-    mode: "mock",
-    description: "اقتراح الردود وكتابة المسودات وتلخيص المحادثات.",
-    capabilities: ["اقتراح رد", "مسودة", "تلخيص", "استخراج بيانات"],
-  },
-  {
-    id: "crm",
-    name: "نظام CRM",
-    kind: "crm",
-    icon: "database",
-    color: "#10b981",
-    connected: false,
-    mode: "ready",
-    description: "مزامنة ملفات العملاء الموحدة مع نظام CRM الخارجي.",
-    capabilities: ["ملف موحد", "وسوم", "ملاحظات", "مهام"],
-  },
-];
 
 export const QUICK_REPLIES = [
   {
