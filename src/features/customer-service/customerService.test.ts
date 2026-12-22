@@ -319,3 +319,59 @@ test('WorkspaceStore handles team handoffs, agent auto-reply scopes, attribution
   }
 });
 
+test('WorkspaceStore manages customer folders, per-folder indicator overrides, settings, and customer cleanup', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'axoz-cs-folders-'));
+  try {
+    const store = new WorkspaceStore(path.join(dir, 'workspace.json'));
+    const initial = await store.listFolders();
+    assert.equal(initial.folders.length, 0);
+    assert.equal(initial.folderSettings.showContactCount, true);
+    assert.equal(initial.folderSettings.showUnreadGlow, true);
+
+    const c1 = await store.createCustomer({ name: 'Salma Nour', phone: '+201000000010' });
+    const c2 = await store.createCustomer({ name: 'Karim Adel', phone: '+201000000011' });
+
+    const folder = await store.createFolder({
+      name: 'VIP Clients',
+      color: '#8b5cf6',
+      customerIds: [c1.id, c2.id, c1.id],
+      showCount: false,
+      showUnreadGlow: true,
+    });
+    assert.equal(folder.name, 'VIP Clients');
+    assert.deepEqual(folder.customerIds, [c1.id, c2.id]);
+    assert.equal(folder.showCount, false);
+    assert.equal(folder.showUnreadGlow, true);
+
+    // Clear per-folder override with null
+    const updated = await store.updateFolder(folder.id, {
+      name: 'Priority VIP',
+      showCount: null,
+      showUnreadGlow: false,
+    });
+    assert.ok(updated);
+    assert.equal(updated.name, 'Priority VIP');
+    assert.equal(updated.showCount, undefined);
+    assert.equal(updated.showUnreadGlow, false);
+
+    // Global settings persistence
+    const settings = await store.updateFolderSettings({
+      showContactCount: false,
+      showUnreadGlow: true,
+    });
+    assert.equal(settings.showContactCount, false);
+    assert.equal(settings.showUnreadGlow, true);
+
+    // Deleting a customer cleans them out of folders
+    assert.equal(await store.deleteCustomer(c1.id), true);
+    const afterDeleteCustomer = await store.listFolders();
+    assert.deepEqual(afterDeleteCustomer.folders[0]?.customerIds, [c2.id]);
+
+    // Deleting the folder removes it cleanly
+    assert.equal(await store.deleteFolder(folder.id), true);
+    assert.equal((await store.listFolders()).folders.length, 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+

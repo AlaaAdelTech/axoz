@@ -32,7 +32,9 @@ export type ThemeMode = 'openclaw' | 'obsidian' | 'slate' | 'midnight' | 'nord' 
 
 export type TimeFormat = '12h' | '24h';
 
-export type WorkspaceView = 'inbox' | 'customers' | 'orders' | 'connectors' | 'apiKeys';
+export type WorkspaceView = 'inbox' | 'customers' | 'orders' | 'connectors' | 'apiKeys' | 'settings';
+
+export type SettingsTab = 'agents' | 'channels' | 'apiKeys' | 'folders' | 'team';
 
 export type ChannelId =
   | 'whatsapp'
@@ -352,11 +354,30 @@ export type PaneId =
 
 export type PaneDock = 'left' | 'right' | 'bottom' | 'main';
 
+export interface CustomerFolder {
+  id: string;
+  name: string;
+  color: string;
+  customerIds: string[];
+  /** Per-folder override for showing the contact count badge (inherits global FolderSettings when undefined) */
+  showCount?: boolean;
+  /** Per-folder override for glowing when an incoming message arrives (inherits global FolderSettings when undefined) */
+  showUnreadGlow?: boolean;
+  createdAt: string;
+}
+
+export interface FolderSettings {
+  showContactCount: boolean;
+  showUnreadGlow: boolean;
+}
+
 export interface PaneConfig {
   id: PaneId;
   open: boolean;
   dock: PaneDock;
   /** Width in px for left/right docks, height in px for bottom dock */
   size: number;
+  /** Relative flex weight when multiple panes are stacked inside the same dock */
+  weight?: number;
   maximized: boolean;
 }

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bot,
   Forward,
+  LogOut,
   MessageSquarePlus,
   PanelLeftClose,
   PanelLeftOpen,
@@ -55,6 +56,7 @@ export const ChatThread: React.FC = () => {
     updateConversation,
     sendMessage,
     deleteConversation,
+    exitConversation,
     pushToast,
   } = useCustomerServiceStore();
 
@@ -300,6 +302,20 @@ export const ChatThread: React.FC = () => {
                 title={t(locale, 'thread.openProfile')}
               >
                 <UserRound className="h-3.5 w-3.5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={exitConversation}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition-colors hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-400"
+                style={{
+                  backgroundColor: 'var(--oc-bg-elevated)',
+                  borderColor: 'var(--oc-border-subtle)',
+                  color: 'var(--oc-text-secondary)',
+                }}
+                title={t(locale, 'thread.exitConversation')}
+              >
+                <LogOut className="h-3.5 w-3.5 rtl:rotate-180" />
               </button>
 
               <button

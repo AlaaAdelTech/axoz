@@ -256,6 +256,21 @@ export interface AuthenticatedAgent {
   source: 'workspace' | 'env';
 }
 
+export interface CustomerFolder {
+  id: string;
+  name: string;
+  color: string;
+  customerIds: string[];
+  showCount?: boolean;
+  showUnreadGlow?: boolean;
+  createdAt: string;
+}
+
+export interface FolderSettings {
+  showContactCount: boolean;
+  showUnreadGlow: boolean;
+}
+
 export interface WorkspaceDocument {
   version: 2;
   customers: CustomerRecord[];
@@ -263,6 +278,8 @@ export interface WorkspaceDocument {
   importedChannels: ImportedChannelRecord[];
   teamMembers: TeamMemberRecord[];
   agents: AgentDirectoryRecord[];
+  folders: CustomerFolder[];
+  folderSettings: FolderSettings;
   agentKeys: StoredAgentKey[];
   updatedAt: string;
   updatedBy: string;
@@ -378,6 +395,11 @@ function emptyWorkspace(): WorkspaceDocument {
     importedChannels: [],
     teamMembers: [],
     agents: [],
+    folders: [],
+    folderSettings: {
+      showContactCount: true,
+      showUnreadGlow: true,
+    },
     agentKeys: [],
     updatedAt: new Date().toISOString(),
     updatedBy: 'init',
@@ -559,6 +581,30 @@ export class WorkspaceStore {
                 source: a.source === 'host' ? 'host' : 'workspace',
               }))
             : [],
+          folders: Array.isArray(parsed.folders)
+            ? (parsed.folders as Partial<CustomerFolder>[]).map((f) => ({
+                id: String(f.id || makeId('fld')),
+                name: toCleanText(f.name, 60, 'Folder'),
+                color: toCleanText(f.color, 20, '#14866d'),
+                customerIds: Array.isArray(f.customerIds)
+                  ? Array.from(new Set(f.customerIds.map((id) => toCleanText(id, 64)).filter(Boolean)))
+                  : [],
+                ...(typeof f.showCount === 'boolean' ? { showCount: f.showCount } : {}),
+                ...(typeof f.showUnreadGlow === 'boolean' ? { showUnreadGlow: f.showUnreadGlow } : {}),
+                createdAt:
+                  typeof f.createdAt === 'string' ? f.createdAt : new Date().toISOString(),
+              }))
+            : [],
+          folderSettings: {
+            showContactCount:
+              typeof parsed.folderSettings?.showContactCount === 'boolean'
+                ? parsed.folderSettings.showContactCount
+                : true,
+            showUnreadGlow:
+              typeof parsed.folderSettings?.showUnreadGlow === 'boolean'
+                ? parsed.folderSettings.showUnreadGlow
+                : true,
+          },
           agentKeys: migratedKeys,
           updatedAt:
             typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
@@ -950,6 +996,107 @@ export class WorkspaceStore {
     return true;
   }
 
+  // ── Customer Folders & Folder Badge Settings ───────────────────────────────
+  async listFolders(): Promise<{ folders: CustomerFolder[]; folderSettings: FolderSettings }> {
+    const doc = await this.load();
+    return { folders: doc.folders, folderSettings: doc.folderSettings };
+  }
+
+  async createFolder(body: Record<string, unknown>, actor = 'ui'): Promise<CustomerFolder> {
+    const name = toCleanText(body.name, 60);
+    if (!name) throw new HttpError(400, 'Folder name is required');
+    const doc = await this.load();
+    const color =
+      toCleanText(body.color, 20) ||
+      AVATAR_COLORS[doc.folders.length % AVATAR_COLORS.length];
+    const validCustomers = new Set(doc.customers.map((c) => c.id));
+    const customerIds = Array.isArray(body.customerIds)
+      ? Array.from(
+          new Set(
+            body.customerIds
+              .map((id) => toCleanText(id, 64))
+              .filter((id) => id && validCustomers.has(id))
+          )
+        )
+      : [];
+    const folder: CustomerFolder = {
+      id: makeId('fld'),
+      name,
+      color,
+      customerIds,
+      ...(typeof body.showCount === 'boolean' ? { showCount: body.showCount } : {}),
+      ...(typeof body.showUnreadGlow === 'boolean' ? { showUnreadGlow: body.showUnreadGlow } : {}),
+      createdAt: new Date().toISOString(),
+    };
+    doc.folders.push(folder);
+    await this.persist(actor);
+    return folder;
+  }
+
+  async updateFolder(
+    folderId: string,
+    body: Record<string, unknown>,
+    actor = 'ui'
+  ): Promise<CustomerFolder | null> {
+    const doc = await this.load();
+    const folder = doc.folders.find((f) => f.id === folderId);
+    if (!folder) return null;
+
+    if ('name' in body) {
+      const nextName = toCleanText(body.name, 60);
+      if (!nextName) throw new HttpError(400, 'Folder name cannot be empty');
+      folder.name = nextName;
+    }
+    if ('color' in body) {
+      folder.color = toCleanText(body.color, 20, folder.color);
+    }
+    if (Array.isArray(body.customerIds)) {
+      const validCustomers = new Set(doc.customers.map((c) => c.id));
+      folder.customerIds = Array.from(
+        new Set(
+          body.customerIds
+            .map((id) => toCleanText(id, 64))
+            .filter((id) => id && validCustomers.has(id))
+        )
+      );
+    }
+    if ('showCount' in body) {
+      if (typeof body.showCount === 'boolean') folder.showCount = body.showCount;
+      else delete folder.showCount;
+    }
+    if ('showUnreadGlow' in body) {
+      if (typeof body.showUnreadGlow === 'boolean') folder.showUnreadGlow = body.showUnreadGlow;
+      else delete folder.showUnreadGlow;
+    }
+
+    await this.persist(actor);
+    return folder;
+  }
+
+  async deleteFolder(folderId: string, actor = 'ui'): Promise<boolean> {
+    const doc = await this.load();
+    const before = doc.folders.length;
+    doc.folders = doc.folders.filter((f) => f.id !== folderId);
+    if (doc.folders.length === before) return false;
+    await this.persist(actor);
+    return true;
+  }
+
+  async updateFolderSettings(
+    body: Record<string, unknown>,
+    actor = 'ui'
+  ): Promise<FolderSettings> {
+    const doc = await this.load();
+    if (typeof body.showContactCount === 'boolean') {
+      doc.folderSettings.showContactCount = body.showContactCount;
+    }
+    if (typeof body.showUnreadGlow === 'boolean') {
+      doc.folderSettings.showUnreadGlow = body.showUnreadGlow;
+    }
+    await this.persist(actor);
+    return doc.folderSettings;
+  }
+
   async getSnapshot() {
     const doc = await this.load();
     return {
@@ -958,6 +1105,8 @@ export class WorkspaceStore {
       importedChannels: doc.importedChannels,
       teamMembers: doc.teamMembers,
       agents: doc.agents,
+      folders: doc.folders,
+      folderSettings: doc.folderSettings,
       updatedAt: doc.updatedAt,
       updatedBy: doc.updatedBy,
     };
@@ -1122,6 +1271,9 @@ export class WorkspaceStore {
     doc.customers = doc.customers.filter((c) => c.id !== customerId);
     if (doc.customers.length === before) return false;
     doc.conversations = doc.conversations.filter((conv) => conv.customerId !== customerId);
+    for (const folder of doc.folders) {
+      folder.customerIds = folder.customerIds.filter((id) => id !== customerId);
+    }
     await this.persist(actor);
     return true;
   }

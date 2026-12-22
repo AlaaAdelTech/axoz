@@ -358,6 +358,59 @@ app.delete(
   })
 );
 
+// ── Customer Folders & Folder Settings ──────────────────────────────────────
+app.get(
+  '/api/ui/folders',
+  asyncHandler(async (_req, res) => {
+    const data = await workspaceStore.listFolders();
+    res.json({ ok: true, ...data });
+  })
+);
+
+app.post(
+  '/api/ui/folders',
+  asyncHandler(async (req, res) => {
+    const folder = await workspaceStore.createFolder(req.body ?? {}, 'ui');
+    res.status(201).json({ ok: true, folder });
+  })
+);
+
+app.patch(
+  '/api/ui/folders/:id',
+  asyncHandler(async (req, res) => {
+    const folder = await workspaceStore.updateFolder(
+      String(req.params.id),
+      req.body ?? {},
+      'ui'
+    );
+    if (!folder) {
+      res.status(404).json({ ok: false, error: 'Folder not found' });
+      return;
+    }
+    res.json({ ok: true, folder });
+  })
+);
+
+app.delete(
+  '/api/ui/folders/:id',
+  asyncHandler(async (req, res) => {
+    const removed = await workspaceStore.deleteFolder(String(req.params.id), 'ui');
+    if (!removed) {
+      res.status(404).json({ ok: false, error: 'Folder not found' });
+      return;
+    }
+    res.json({ ok: true });
+  })
+);
+
+app.patch(
+  '/api/ui/folder-settings',
+  asyncHandler(async (req, res) => {
+    const folderSettings = await workspaceStore.updateFolderSettings(req.body ?? {}, 'ui');
+    res.json({ ok: true, folderSettings });
+  })
+);
+
 // ── Shared Data Router mounted at /api/ui and scoped /api/v1 ────────────────
 function createDataRouter(options: {
   enforceScopes: boolean;

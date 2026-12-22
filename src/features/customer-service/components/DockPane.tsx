@@ -17,6 +17,10 @@ interface DockPaneProps {
   title: string;
   icon: React.ReactNode;
   allowClose?: boolean;
+  /** Applied when multiple panes share a stacked dock so vertical/horizontal resizing works smoothly */
+  stackWeight?: number;
+  /** Show subtle layout affordances while user is actively dragging or resizing panes */
+  showChrome?: boolean;
   onDock: (id: PaneId, dock: PaneDock) => void;
   onMaximize: (id: PaneId) => void;
   onClose: (id: PaneId) => void;
@@ -31,6 +35,8 @@ export const DockPane: React.FC<DockPaneProps> = ({
   title,
   icon,
   allowClose = true,
+  stackWeight,
+  showChrome = false,
   onDock,
   onMaximize,
   onClose,
@@ -40,13 +46,17 @@ export const DockPane: React.FC<DockPaneProps> = ({
 }) => {
   return (
     <section
-      className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden border"
+      data-pane-id={pane.id}
+      className="group/pane flex h-full min-h-0 min-w-0 flex-col overflow-hidden transition-[box-shadow] duration-150"
       style={{
         backgroundColor: 'var(--oc-bg-panel)',
-        borderColor: 'var(--oc-border-subtle)',
+        flexGrow: stackWeight ?? 1,
+        flexShrink: 1,
+        flexBasis: stackWeight !== undefined ? 0 : 'auto',
+        boxShadow: showChrome ? 'inset 0 0 0 1px var(--oc-accent-border)' : 'none',
       }}
     >
-      {/* Draggable Pane Titlebar */}
+      {/* Subtle Draggable Pane Titlebar — controls stay calm and reveal crisply on hover/drag */}
       <div
         draggable
         onDragStart={(e) => {
@@ -55,27 +65,33 @@ export const DockPane: React.FC<DockPaneProps> = ({
           onDragStart(pane.id);
         }}
         onDragEnd={onDragEnd}
-        className="flex h-9 shrink-0 cursor-grab items-center justify-between gap-2 border-b px-2.5 active:cursor-grabbing"
+        className="flex h-8 shrink-0 cursor-grab items-center justify-between gap-2 px-2.5 transition-colors active:cursor-grabbing"
         style={{
-          backgroundColor: 'var(--oc-bg-elevated)',
-          borderColor: 'var(--oc-border-subtle)',
+          backgroundColor: 'var(--oc-bg-panel)',
         }}
       >
-        <div className="flex min-w-0 items-center gap-1.5">
-          <GripHorizontal className="h-3.5 w-3.5 shrink-0 opacity-60" style={{ color: 'var(--oc-text-muted)' }} />
+        <div className="flex min-w-0 items-center gap-1.5 opacity-75 transition-opacity group-hover/pane:opacity-100">
+          <GripHorizontal
+            className="h-3 w-3 shrink-0 opacity-0 transition-opacity group-hover/pane:opacity-70"
+            style={{ color: 'var(--oc-text-muted)' }}
+          />
           <span className="shrink-0" style={{ color: 'var(--oc-accent-bright)' }}>
             {icon}
           </span>
           <span
-            className="truncate text-[11px] font-semibold"
-            style={{ color: 'var(--oc-text-primary)' }}
+            className="truncate text-[11px] font-medium"
+            style={{ color: 'var(--oc-text-secondary)' }}
           >
             {title}
           </span>
         </div>
 
         <div
-          className="flex shrink-0 items-center gap-0.5"
+          className={`flex shrink-0 items-center gap-0.5 transition-opacity duration-150 ${
+            showChrome
+              ? 'opacity-100'
+              : 'opacity-0 focus-within:opacity-100 group-hover/pane:opacity-100'
+          }`}
           onMouseDown={(e) => e.stopPropagation()}
         >
           {pane.id !== 'chat' && (

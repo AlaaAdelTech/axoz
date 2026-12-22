@@ -2,7 +2,9 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  Check,
   Clock,
+  Folder,
   MapPin,
   MessageSquare,
   Package,
@@ -46,6 +48,8 @@ export const CustomerProfilePage: React.FC<CustomerProfilePageProps> = ({
     timeFormat,
     importedChannels,
     conversations,
+    folders,
+    toggleCustomerInFolder,
     closeCustomerProfile,
     showAllCustomers,
     updateCustomer,
@@ -333,6 +337,49 @@ export const CustomerProfilePage: React.FC<CustomerProfilePageProps> = ({
               </div>
             )}
           </section>
+
+          {/* Folders Membership */}
+          {folders.length > 0 && (
+            <section
+              className="rounded-2xl border p-5"
+              style={{
+                backgroundColor: 'var(--oc-bg-panel)',
+                borderColor: 'var(--oc-border-subtle)',
+              }}
+            >
+              <div className="mb-3 flex items-center gap-2">
+                <Folder className="h-4 w-4" style={{ color: 'var(--oc-accent-bright)' }} />
+                <h2 className="text-sm font-semibold" style={{ color: 'var(--oc-text-primary)' }}>
+                  {t(locale, 'folders.assignToFolders')}
+                </h2>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {folders.map((folder) => {
+                  const inFolder = folder.customerIds.includes(customer.id);
+                  return (
+                    <button
+                      key={folder.id}
+                      type="button"
+                      onClick={() => void toggleCustomerInFolder(folder.id, customer.id)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors"
+                      style={{
+                        backgroundColor: inFolder ? 'var(--oc-accent-soft)' : 'var(--oc-bg-canvas)',
+                        borderColor: inFolder ? 'var(--oc-accent-border)' : 'var(--oc-border-subtle)',
+                        color: inFolder ? 'var(--oc-accent-bright)' : 'var(--oc-text-secondary)',
+                      }}
+                    >
+                      <span
+                        className="h-2 w-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: folder.color || '#14866d' }}
+                      />
+                      <span>{folder.name}</span>
+                      {inFolder && <Check className="h-3 w-3 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
           {/* Custom Fields (add / edit inline / delete) */}
           <section

@@ -8,9 +8,11 @@ import type {
   ConversationRecord,
   ConversationStatus,
   CustomerAddress,
+  CustomerFolder,
   CustomerNote,
   CustomerOrder,
   CustomerRecord,
+  FolderSettings,
   ImportedChannelRecord,
   MessageRecord,
   MessageType,
@@ -42,6 +44,8 @@ export const csApi = {
       importedChannels: ImportedChannelRecord[];
       teamMembers: TeamMemberRecord[];
       agents: AgentDirectoryRecord[];
+      folders: CustomerFolder[];
+      folderSettings: FolderSettings;
       updatedAt: string;
       updatedBy: string;
     }>('/api/ui/workspace');
@@ -259,6 +263,49 @@ export const csApi = {
   removeAgent(agentId: string) {
     return requestJson<{ ok: true }>(`/api/ui/agents/${encodeURIComponent(agentId)}`, {
       method: 'DELETE',
+    });
+  },
+
+  // Customer Folders & Folder Settings
+  createFolder(payload: {
+    name: string;
+    color?: string;
+    customerIds?: string[];
+    showCount?: boolean;
+    showUnreadGlow?: boolean;
+  }) {
+    return requestJson<{ ok: true; folder: CustomerFolder }>('/api/ui/folders', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateFolder(
+    folderId: string,
+    patch: {
+      name?: string;
+      color?: string;
+      customerIds?: string[];
+      showCount?: boolean | null;
+      showUnreadGlow?: boolean | null;
+    }
+  ) {
+    return requestJson<{ ok: true; folder: CustomerFolder }>(
+      `/api/ui/folders/${encodeURIComponent(folderId)}`,
+      { method: 'PATCH', body: JSON.stringify(patch) }
+    );
+  },
+
+  deleteFolder(folderId: string) {
+    return requestJson<{ ok: true }>(`/api/ui/folders/${encodeURIComponent(folderId)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  updateFolderSettings(patch: Partial<FolderSettings>) {
+    return requestJson<{ ok: true; folderSettings: FolderSettings }>('/api/ui/folder-settings', {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
     });
   },
 

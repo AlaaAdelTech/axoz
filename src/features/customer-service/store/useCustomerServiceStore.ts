@@ -23,7 +23,9 @@ import type {
   ConversationPriority,
   ConversationRecord,
   ConversationStatus,
+  CustomerFolder,
   CustomerRecord,
+  FolderSettings,
   ImportedChannelRecord,
   Locale,
   MessageType,
@@ -31,6 +33,7 @@ import type {
   PaneConfig,
   PaneDock,
   PaneId,
+  SettingsTab,
   TeamMemberRecord,
   ThemeMode,
   TimeFormat,
@@ -73,13 +76,18 @@ function readLayoutPrefs(): { panes?: PaneConfig[] } {
           : def.dock;
       const size =
         typeof saved.size === 'number' && Number.isFinite(saved.size)
-          ? Math.max(200, Math.min(saved.size, 820))
+          ? Math.max(180, Math.min(saved.size, 820))
           : def.size;
+      const weight =
+        typeof saved.weight === 'number' && Number.isFinite(saved.weight) && saved.weight > 0
+          ? Math.max(0.2, Math.min(saved.weight, 10))
+          : 1;
       return {
         ...def,
         open: typeof saved.open === 'boolean' ? saved.open : def.open,
         dock,
         size,
+        weight,
         maximized: Boolean(saved.maximized),
       };
     });
@@ -110,10 +118,18 @@ interface CustomerServiceState {
 
   // Module navigation & smart exclusive customer scoping
   activeView: WorkspaceView;
+  activeSettingsTab: SettingsTab;
   selectedConversationId: string | null;
   selectedCustomerId: string | null;
-  /** 'exclusive' when clicking Customers from inside an open conversation */
+  /** 'exclusive' when viewing Customers while inside an open conversation */
   customerScopeMode: 'all' | 'exclusive';
+  /** 'exclusive' when viewing Orders while inside an open conversation */
+  ordersScopeMode: 'all' | 'exclusive';
+
+  // Customer Folders & badge/glow indicator settings
+  folders: CustomerFolder[];
+  folderSettings: FolderSettings;
+  activeFolderId: string | null;
 
   // Dockable multi-pane workspace
   panes: PaneConfig[];
@@ -148,10 +164,37 @@ interface CustomerServiceState {
   // Actions
   applyHostSettings: (settings: HostPlatformSettings) => void;
   setActiveView: (view: WorkspaceView) => void;
+  openSettings: (tab?: SettingsTab) => void;
+  setActiveSettingsTab: (tab: SettingsTab) => void;
   showAllCustomers: () => void;
+  showAllOrders: () => void;
   selectConversation: (id: string | null) => void;
+  exitConversation: () => void;
   openCustomerProfile: (customerId: string, exclusive?: boolean) => void;
   closeCustomerProfile: () => void;
+
+  // Folder actions
+  setActiveFolderId: (folderId: string | null) => void;
+  createFolder: (payload: {
+    name: string;
+    color?: string;
+    customerIds?: string[];
+    showCount?: boolean;
+    showUnreadGlow?: boolean;
+  }) => Promise<CustomerFolder | null>;
+  updateFolder: (
+    folderId: string,
+    patch: {
+      name?: string;
+      color?: string;
+      customerIds?: string[];
+      showCount?: boolean | null;
+      showUnreadGlow?: boolean | null;
+    }
+  ) => Promise<CustomerFolder | null>;
+  deleteFolder: (folderId: string) => Promise<boolean>;
+  toggleCustomerInFolder: (folderId: string, customerId: string) => Promise<boolean>;
+  updateFolderSettings: (patch: Partial<FolderSettings>) => Promise<boolean>;
 
   // Pane actions
   toggleInbox: () => void;
@@ -161,6 +204,7 @@ interface CustomerServiceState {
   togglePane: (id: PaneId) => void;
   setPaneDock: (id: PaneId, dock: PaneDock) => void;
   setPaneSize: (id: PaneId, size: number) => void;
+  setPairWeights: (firstId: PaneId, firstWeight: number, secondId: PaneId, secondWeight: number) => void;
   togglePaneMaximize: (id: PaneId) => void;
   resetPanesLayout: () => void;
 
@@ -281,9 +325,18 @@ export const useCustomerServiceStore = create<CustomerServiceState>((set, get) =
   operatorName: initialHost.operatorName,
 
   activeView: 'inbox',
+  activeSettingsTab: 'agents',
   selectedConversationId: null,
   selectedCustomerId: null,
   customerScopeMode: 'all',
+  ordersScopeMode: 'all',
+
+  folders: [],
+  folderSettings: {
+    showContactCount: true,
+    showUnreadGlow: true,
+  },
+  activeFolderId: null,
 
   panes: initialPanes,
   inboxCollapsed: !isPaneOpen(initialPanes, 'inbox'),
@@ -319,42 +372,104 @@ export const useCustomerServiceStore = create<CustomerServiceState>((set, get) =
   },
 
   setActiveView: (nextView) => {
-    const { activeView, selectedConversationId, conversations } = get();
-    // Exclusive customer lock: clicking Customers while inside an open conversation
-    // shows ONLY that conversation's customer profile.
-    if (nextView === 'customers' && activeView === 'inbox' && selectedConversationId) {
-      const conv = conversations.find((c) => c.id === selectedConversationId);
-      if (conv) {
-        set({
-          activeView: 'customers',
-          selectedCustomerId: conv.customerId,
-          customerScopeMode: 'exclusive',
-        });
-        return;
-      }
+    const { selectedConversationId, conversations } = get();
+    const activeConv = selectedConversationId
+      ? conversations.find((c) => c.id === selectedConversationId) ?? null
+      : null;
+
+    // Exclusive customer lock: as long as a conversation is open (user hasn't exited),
+    // switching to Customers (even after visiting Orders or another tab) ALWAYS brings up
+    // ONLY that conversation's customer profile.
+    if (nextView === 'customers' && activeConv) {
+      set({
+        activeView: 'customers',
+        selectedCustomerId: activeConv.customerId,
+        customerScopeMode: 'exclusive',
+      });
+      return;
     }
+
+    // Similarly, when viewing Orders while inside a conversation, keep it scoped
+    // to that conversation's customer (user can click "View all orders" if desired).
+    if (nextView === 'orders' && activeConv) {
+      set({
+        activeView: 'orders',
+        selectedCustomerId: activeConv.customerId,
+        customerScopeMode: 'exclusive',
+        ordersScopeMode: 'exclusive',
+      });
+      return;
+    }
+
+    if (nextView === 'inbox') {
+      set({ activeView: 'inbox' });
+      return;
+    }
+
+    // Legacy direct views redirect smoothly into Settings tabs if opened
+    if (nextView === 'connectors') {
+      set({ activeView: 'settings', activeSettingsTab: 'channels' });
+      return;
+    }
+    if (nextView === 'apiKeys') {
+      set({ activeView: 'settings', activeSettingsTab: 'apiKeys' });
+      return;
+    }
+
     set({
       activeView: nextView,
       ...(nextView === 'customers'
         ? { selectedCustomerId: null, customerScopeMode: 'all' }
-        : nextView !== 'inbox'
-          ? { selectedCustomerId: null, customerScopeMode: 'all' }
+        : nextView === 'orders'
+          ? { ordersScopeMode: 'all' }
           : {}),
     });
+  },
+
+  openSettings: (tab) => {
+    set((state) => ({
+      activeView: 'settings',
+      activeSettingsTab: tab ?? state.activeSettingsTab,
+    }));
+  },
+
+  setActiveSettingsTab: (activeSettingsTab) => {
+    set({ activeView: 'settings', activeSettingsTab });
   },
 
   showAllCustomers: () => {
     set({ activeView: 'customers', selectedCustomerId: null, customerScopeMode: 'all' });
   },
 
+  showAllOrders: () => {
+    set({ activeView: 'orders', ordersScopeMode: 'all' });
+  },
+
   selectConversation: (selectedConversationId) => {
-    set({ selectedConversationId, replyMode: 'reply' });
-    if (selectedConversationId) {
-      const conv = get().conversations.find((c) => c.id === selectedConversationId);
-      if (conv && conv.unread > 0) {
-        void get().updateConversation(selectedConversationId, { unread: 0 });
-      }
+    const conv = selectedConversationId
+      ? get().conversations.find((c) => c.id === selectedConversationId) ?? null
+      : null;
+    set({
+      selectedConversationId,
+      replyMode: 'reply',
+      selectedCustomerId: conv ? conv.customerId : null,
+      customerScopeMode: conv ? 'exclusive' : 'all',
+      ordersScopeMode: conv ? 'exclusive' : 'all',
+    });
+    if (selectedConversationId && conv && conv.unread > 0) {
+      void get().updateConversation(selectedConversationId, { unread: 0 });
     }
+  },
+
+  exitConversation: () => {
+    set({
+      selectedConversationId: null,
+      selectedCustomerId: null,
+      customerScopeMode: 'all',
+      ordersScopeMode: 'all',
+      activeView: 'inbox',
+      replyMode: 'reply',
+    });
   },
 
   openCustomerProfile: (customerId, exclusive = false) => {
@@ -366,12 +481,83 @@ export const useCustomerServiceStore = create<CustomerServiceState>((set, get) =
   },
 
   closeCustomerProfile: () => {
-    const { customerScopeMode } = get();
-    if (customerScopeMode === 'exclusive') {
-      set({ activeView: 'inbox', selectedCustomerId: null, customerScopeMode: 'all' });
+    const { customerScopeMode, selectedConversationId } = get();
+    if (customerScopeMode === 'exclusive' && selectedConversationId) {
+      set({ activeView: 'inbox' });
       return;
     }
     set({ selectedCustomerId: null, customerScopeMode: 'all' });
+  },
+
+  // ── Folder Actions ─────────────────────────────────────────────────────────
+  setActiveFolderId: (activeFolderId) => set({ activeFolderId }),
+
+  createFolder: async (payload) => {
+    const { locale, pushToast } = get();
+    try {
+      const res = await csApi.createFolder(payload);
+      set((state) => ({ folders: [...state.folders, res.folder] }));
+      pushToast(t(locale, 'toast.folderCreated'), 'success');
+      return res.folder;
+    } catch (error) {
+      pushToast(error instanceof Error ? error.message : t(locale, 'toast.error'), 'error');
+      return null;
+    }
+  },
+
+  updateFolder: async (folderId, patch) => {
+    const { locale, pushToast } = get();
+    try {
+      const res = await csApi.updateFolder(folderId, patch);
+      set((state) => ({
+        folders: state.folders.map((f) => (f.id === folderId ? res.folder : f)),
+      }));
+      pushToast(t(locale, 'toast.folderUpdated'), 'success');
+      return res.folder;
+    } catch (error) {
+      pushToast(error instanceof Error ? error.message : t(locale, 'toast.error'), 'error');
+      return null;
+    }
+  },
+
+  deleteFolder: async (folderId) => {
+    const { locale, pushToast } = get();
+    try {
+      await csApi.deleteFolder(folderId);
+      set((state) => ({
+        folders: state.folders.filter((f) => f.id !== folderId),
+        activeFolderId: state.activeFolderId === folderId ? null : state.activeFolderId,
+      }));
+      pushToast(t(locale, 'toast.folderDeleted'), 'success');
+      return true;
+    } catch (error) {
+      pushToast(error instanceof Error ? error.message : t(locale, 'toast.error'), 'error');
+      return false;
+    }
+  },
+
+  toggleCustomerInFolder: async (folderId, customerId) => {
+    const folder = get().folders.find((f) => f.id === folderId);
+    if (!folder) return false;
+    const exists = folder.customerIds.includes(customerId);
+    const nextIds = exists
+      ? folder.customerIds.filter((id) => id !== customerId)
+      : [...folder.customerIds, customerId];
+    const updated = await get().updateFolder(folderId, { customerIds: nextIds });
+    return Boolean(updated);
+  },
+
+  updateFolderSettings: async (patch) => {
+    const { locale, pushToast } = get();
+    try {
+      const res = await csApi.updateFolderSettings(patch);
+      set({ folderSettings: res.folderSettings });
+      pushToast(t(locale, 'toast.saved'), 'success');
+      return true;
+    } catch (error) {
+      pushToast(error instanceof Error ? error.message : t(locale, 'toast.error'), 'error');
+      return false;
+    }
   },
 
   // ── Pane Layout Actions ────────────────────────────────────────────────────
@@ -435,8 +621,22 @@ export const useCustomerServiceStore = create<CustomerServiceState>((set, get) =
   },
 
   setPaneSize: (id, size) => {
-    const clamped = Math.max(200, Math.min(Math.round(size), 820));
+    const clamped = Math.max(180, Math.min(Math.round(size), 820));
     const panes = get().panes.map((p) => (p.id === id ? { ...p, size: clamped } : p));
+    set({ panes });
+    writeLayoutPrefs(panes);
+  },
+
+  setPairWeights: (firstId, firstWeight, secondId, secondWeight) => {
+    const safeFirst = Math.max(0.25, Math.min(firstWeight, 10));
+    const safeSecond = Math.max(0.25, Math.min(secondWeight, 10));
+    const panes = get().panes.map((p) =>
+      p.id === firstId
+        ? { ...p, weight: safeFirst }
+        : p.id === secondId
+          ? { ...p, weight: safeSecond }
+          : p
+    );
     set({ panes });
     writeLayoutPrefs(panes);
   },
@@ -568,7 +768,6 @@ export const useCustomerServiceStore = create<CustomerServiceState>((set, get) =
     set({ loading: true, loadError: null });
     try {
       const data = await csApi.getWorkspace();
-      const firstConv = data.conversations[0]?.id ?? null;
       const currentSelected = get().selectedConversationId;
       const stillExists =
         currentSelected && data.conversations.some((c) => c.id === currentSelected);
@@ -615,9 +814,14 @@ export const useCustomerServiceStore = create<CustomerServiceState>((set, get) =
         importedChannels: data.importedChannels,
         teamMembers: mergedTeam,
         agents: mergedAgents,
+        folders: Array.isArray(data.folders) ? data.folders : [],
+        folderSettings: data.folderSettings ?? {
+          showContactCount: true,
+          showUnreadGlow: true,
+        },
         activeSideAgentId: get().activeSideAgentId ?? mergedAgents[0]?.id ?? null,
         connectorStates: nextStates,
-        selectedConversationId: stillExists ? currentSelected : firstConv,
+        selectedConversationId: stillExists ? currentSelected : null,
         loading: false,
         hydrated: true,
       });
@@ -667,10 +871,14 @@ export const useCustomerServiceStore = create<CustomerServiceState>((set, get) =
         return {
           customers: state.customers.filter((c) => c.id !== customerId),
           conversations: nextConvs,
+          folders: state.folders.map((f) => ({
+            ...f,
+            customerIds: f.customerIds.filter((id) => id !== customerId),
+          })),
           selectedCustomerId: state.selectedCustomerId === customerId ? null : state.selectedCustomerId,
           selectedConversationId:
             state.selectedConversationId && !nextConvs.some((c) => c.id === state.selectedConversationId)
-              ? nextConvs[0]?.id ?? null
+              ? null
               : state.selectedConversationId,
         };
       });
@@ -797,6 +1005,9 @@ export const useCustomerServiceStore = create<CustomerServiceState>((set, get) =
           customers: exists ? state.customers : [res.customer, ...state.customers],
           conversations: [res.conversation, ...state.conversations],
           selectedConversationId: res.conversation.id,
+          selectedCustomerId: res.customer.id,
+          customerScopeMode: 'exclusive',
+          ordersScopeMode: 'exclusive',
           activeView: 'inbox',
         };
       });

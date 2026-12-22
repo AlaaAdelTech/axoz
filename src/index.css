@@ -391,11 +391,25 @@
   stroke-width: 1.5px;
 }
 
+@keyframes ocFolderPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 1px var(--oc-accent-border), 0 0 10px rgba(45, 212, 191, 0.22);
+  }
+  50% {
+    box-shadow: 0 0 0 1.5px var(--oc-accent-bright), 0 0 16px rgba(45, 212, 191, 0.42);
+  }
+}
+
+.oc-auto-root .oc-folder-glow {
+  animation: ocFolderPulse 2.1s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .oc-auto-root .oc-edge-running,
   .oc-auto-root .oc-node-running,
   .oc-auto-root .oc-node-success-pop,
-  .oc-auto-root .oc-animate-in {
+  .oc-auto-root .oc-animate-in,
+  .oc-auto-root .oc-folder-glow {
     animation: none !important;
   }
 }

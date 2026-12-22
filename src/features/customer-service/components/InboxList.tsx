@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { Inbox, Plus, Search, SlidersHorizontal } from 'lucide-react';
+import { Folder, Inbox, Plus, Search, Settings2, SlidersHorizontal } from 'lucide-react';
 import { channelLabel, convStatusLabel, initialsOf, t } from '../i18n';
 import { formatDisplayTime } from '../platformSync';
 import { useCustomerServiceStore } from '../store/useCustomerServiceStore';
-import type { ChannelId, ConversationStatus } from '../types';
+import type { ChannelId, ConversationStatus, CustomerFolder } from '../types';
 import { ChannelBadge } from './ChannelBadge';
+import { FolderModal } from './FolderModal';
 import { Modal } from './Modal';
 
 interface InboxListProps {
@@ -28,6 +29,10 @@ export const InboxList: React.FC<InboxListProps> = ({ searchInputRef }) => {
     customers,
     conversations,
     importedChannels,
+    folders,
+    folderSettings,
+    activeFolderId,
+    setActiveFolderId,
     selectedConversationId,
     selectConversation,
     createConversation,
@@ -45,6 +50,9 @@ export const InboxList: React.FC<InboxListProps> = ({ searchInputRef }) => {
   const [statusFilter, setStatusFilter] = useState<'all' | ConversationStatus>('all');
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
+
+  const [folderModalOpen, setFolderModalOpen] = useState(false);
+  const [editingFolder, setEditingFolder] = useState<CustomerFolder | null>(null);
 
   const [newOpen, setNewOpen] = useState(false);
   const [customerMode, setCustomerMode] = useState<'new' | 'existing'>('new');
@@ -64,9 +72,42 @@ export const InboxList: React.FC<InboxListProps> = ({ searchInputRef }) => {
     return map;
   }, [customers]);
 
+  const folderStats = useMemo(() => {
+    const unreadByCustomer = new Map<string, number>();
+    for (const conv of conversations) {
+      if ((conv.unread || 0) > 0) {
+        unreadByCustomer.set(
+          conv.customerId,
+          (unreadByCustomer.get(conv.customerId) || 0) + (conv.unread || 0)
+        );
+      }
+    }
+    const map = new Map<string, { memberCount: number; unreadCount: number }>();
+    for (const folder of folders) {
+      const uniqueIds = new Set(folder.customerIds);
+      let unreadCount = 0;
+      for (const cid of uniqueIds) {
+        unreadCount += unreadByCustomer.get(cid) || 0;
+      }
+      map.set(folder.id, { memberCount: uniqueIds.size, unreadCount });
+    }
+    return map;
+  }, [folders, conversations]);
+
+  const activeFolder = useMemo(
+    () => (activeFolderId ? folders.find((f) => f.id === activeFolderId) ?? null : null),
+    [folders, activeFolderId]
+  );
+
+  const activeFolderMembers = useMemo(
+    () => (activeFolder ? new Set(activeFolder.customerIds) : null),
+    [activeFolder]
+  );
+
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return conversations.filter((conv) => {
+      if (activeFolderMembers && !activeFolderMembers.has(conv.customerId)) return false;
       if (channelFilter !== 'all' && conv.channel !== channelFilter) return false;
       if (statusFilter !== 'all' && conv.status !== statusFilter) return false;
       if (unreadOnly && (conv.unread || 0) <= 0) return false;
@@ -83,7 +124,7 @@ export const InboxList: React.FC<InboxListProps> = ({ searchInputRef }) => {
         .toLowerCase();
       return haystack.includes(needle);
     });
-  }, [conversations, customerMap, query, channelFilter, statusFilter, unreadOnly]);
+  }, [conversations, customerMap, activeFolderMembers, query, channelFilter, statusFilter, unreadOnly]);
 
   const resetModal = () => {
     setCustomerName('');
@@ -255,6 +296,116 @@ export const InboxList: React.FC<InboxListProps> = ({ searchInputRef }) => {
         )}
       </div>
 
+      {/* Customer Folders strip */}
+      <div
+        className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b px-3 py-2"
+        style={{ borderColor: 'var(--oc-border-subtle)' }}
+      >
+        <button
+          type="button"
+          onClick={() => setActiveFolderId(null)}
+          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors"
+          style={{
+            backgroundColor: !activeFolderId ? 'var(--oc-accent-soft)' : 'var(--oc-bg-elevated)',
+            borderColor: !activeFolderId ? 'var(--oc-accent-border)' : 'var(--oc-border-subtle)',
+            color: !activeFolderId ? 'var(--oc-accent-bright)' : 'var(--oc-text-secondary)',
+          }}
+        >
+          <span>{t(locale, 'folders.all')}</span>
+        </button>
+
+        {folders.map((folder) => {
+          const stats = folderStats.get(folder.id) ?? {
+            memberCount: folder.customerIds.length,
+            unreadCount: 0,
+          };
+          const showCount = folder.showCount ?? folderSettings.showContactCount;
+          const showGlow = folder.showUnreadGlow ?? folderSettings.showUnreadGlow;
+          const isGlowing = showGlow && stats.unreadCount > 0;
+          const isActive = activeFolderId === folder.id;
+
+          return (
+            <div
+              key={folder.id}
+              className={`group inline-flex shrink-0 items-center rounded-lg border transition-all ${
+                isGlowing ? 'oc-folder-glow' : ''
+              }`}
+              style={{
+                backgroundColor: isActive ? 'var(--oc-accent-soft)' : 'var(--oc-bg-elevated)',
+                borderColor: isGlowing
+                  ? 'var(--oc-accent-bright)'
+                  : isActive
+                    ? 'var(--oc-accent-border)'
+                    : 'var(--oc-border-subtle)',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setActiveFolderId(isActive ? null : folder.id)}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1 text-[11px] font-medium"
+                style={{
+                  color: isActive ? 'var(--oc-accent-bright)' : 'var(--oc-text-primary)',
+                }}
+              >
+                <span className="relative flex items-center">
+                  <Folder className="h-3.5 w-3.5" style={{ color: folder.color || '#14866d' }} />
+                  {isGlowing && (
+                    <span
+                      className="absolute -end-0.5 -top-0.5 h-1.5 w-1.5 rounded-full"
+                      style={{ backgroundColor: 'var(--oc-accent-bright)' }}
+                    />
+                  )}
+                </span>
+                <span className="max-w-[110px] truncate">{folder.name}</span>
+                {showCount && (
+                  <span
+                    className="tabular-nums rounded px-1 py-0.25 text-[10px] font-semibold"
+                    style={{
+                      backgroundColor: 'var(--oc-bg-canvas)',
+                      color: 'var(--oc-text-secondary)',
+                    }}
+                  >
+                    {stats.memberCount}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingFolder(folder);
+                  setFolderModalOpen(true);
+                }}
+                className={`pe-1.5 text-[10px] transition-opacity ${
+                  isActive ? 'opacity-75 hover:opacity-100' : 'hidden group-hover:inline-flex opacity-60 hover:opacity-100'
+                }`}
+                style={{ color: 'var(--oc-text-secondary)' }}
+                title={t(locale, 'folders.editTitle')}
+                aria-label={t(locale, 'folders.editTitle')}
+              >
+                <Settings2 className="h-3 w-3" />
+              </button>
+            </div>
+          );
+        })}
+
+        <button
+          type="button"
+          onClick={() => {
+            setEditingFolder(null);
+            setFolderModalOpen(true);
+          }}
+          className="inline-flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-lg border border-dashed transition-colors hover:opacity-100"
+          style={{
+            borderColor: 'var(--oc-border-strong)',
+            color: 'var(--oc-text-muted)',
+          }}
+          title={t(locale, 'folders.create')}
+          aria-label={t(locale, 'folders.create')}
+        >
+          <Plus className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
       <div className="min-h-0 flex-1 overflow-y-auto">
         {conversations.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center px-6 py-10 text-center">
@@ -277,7 +428,7 @@ export const InboxList: React.FC<InboxListProps> = ({ searchInputRef }) => {
           </div>
         ) : filtered.length === 0 ? (
           <div className="px-5 py-10 text-center text-xs" style={{ color: 'var(--oc-text-muted)' }}>
-            {t(locale, 'inbox.noMatches')}
+            {activeFolder ? t(locale, 'folders.noFolderMatches') : t(locale, 'inbox.noMatches')}
           </div>
         ) : (
           <div className="divide-y" style={{ borderColor: 'var(--oc-border-subtle)' }}>
@@ -526,6 +677,15 @@ export const InboxList: React.FC<InboxListProps> = ({ searchInputRef }) => {
           </div>
         </form>
       </Modal>
+
+      <FolderModal
+        open={folderModalOpen}
+        folder={editingFolder}
+        onClose={() => {
+          setFolderModalOpen(false);
+          setEditingFolder(null);
+        }}
+      />
     </aside>
   );
 };

@@ -7,11 +7,32 @@ import type { OrderStatus } from '../types';
 const STATUSES: OrderStatus[] = ['processing', 'shipped', 'delivered', 'cancelled', 'returned'];
 
 export const OrdersView: React.FC = () => {
-  const { locale, customers, updateOrderStatus, openCustomerProfile } = useCustomerServiceStore();
+  const {
+    locale,
+    customers,
+    conversations,
+    selectedConversationId,
+    selectedCustomerId,
+    ordersScopeMode,
+    showAllOrders,
+    updateOrderStatus,
+    openCustomerProfile,
+  } = useCustomerServiceStore();
   const [statusFilter, setStatusFilter] = useState<'all' | OrderStatus>('all');
 
+  const scopedCustomer = useMemo(() => {
+    if (ordersScopeMode !== 'exclusive') return null;
+    const activeConv = selectedConversationId
+      ? conversations.find((c) => c.id === selectedConversationId) ?? null
+      : null;
+    const cid = activeConv?.customerId ?? selectedCustomerId;
+    if (!cid) return null;
+    return customers.find((c) => c.id === cid) ?? null;
+  }, [ordersScopeMode, selectedConversationId, selectedCustomerId, conversations, customers]);
+
   const rows = useMemo(() => {
-    const all = customers.flatMap((customer) =>
+    const sourceCustomers = scopedCustomer ? [scopedCustomer] : customers;
+    const all = sourceCustomers.flatMap((customer) =>
       (customer.orders ?? []).map((order) => ({
         order,
         customerId: customer.id,
@@ -21,7 +42,7 @@ export const OrdersView: React.FC = () => {
     return all
       .filter((row) => statusFilter === 'all' || row.order.status === statusFilter)
       .sort((a, b) => String(b.order.date).localeCompare(String(a.order.date)));
-  }, [customers, statusFilter]);
+  }, [customers, scopedCustomer, statusFilter]);
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto" style={{ backgroundColor: 'var(--oc-bg-canvas)' }}>
@@ -55,6 +76,33 @@ export const OrdersView: React.FC = () => {
           </select>
         </div>
 
+        {scopedCustomer && (
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs"
+            style={{
+              backgroundColor: 'var(--oc-accent-soft)',
+              borderColor: 'var(--oc-accent-border)',
+              color: 'var(--oc-accent-bright)',
+            }}
+          >
+            <span className="font-medium">
+              {t(locale, 'orders.exclusiveBadge', { name: scopedCustomer.name })}
+            </span>
+            <button
+              type="button"
+              onClick={showAllOrders}
+              className="rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-opacity hover:opacity-90"
+              style={{
+                backgroundColor: 'var(--oc-bg-panel)',
+                borderColor: 'var(--oc-accent-border)',
+                color: 'var(--oc-text-primary)',
+              }}
+            >
+              {t(locale, 'orders.showAllOrders')}
+            </button>
+          </div>
+        )}
+
         {rows.length === 0 ? (
           <div
             className="flex flex-col items-center justify-center rounded-2xl border border-dashed px-6 py-16 text-center"
@@ -77,7 +125,9 @@ export const OrdersView: React.FC = () => {
               {t(locale, 'orders.emptyTitle')}
             </h2>
             <p className="mt-1 max-w-sm text-xs leading-relaxed" style={{ color: 'var(--oc-text-muted)' }}>
-              {t(locale, 'orders.emptyBody')}
+              {scopedCustomer
+                ? t(locale, 'orders.emptyCustomerOrders')
+                : t(locale, 'orders.emptyBody')}
             </p>
           </div>
         ) : (

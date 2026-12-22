@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Download, Plus, Search, Users } from 'lucide-react';
+import { Download, Folder, Plus, Search, Users } from 'lucide-react';
 import { formatCurrency, initialsOf, t } from '../i18n';
 import { buildUnifiedProfile } from '../services/unifiedProfile';
 import { useCustomerServiceStore } from '../store/useCustomerServiceStore';
@@ -11,6 +11,8 @@ export const CustomersView: React.FC = () => {
     locale,
     customers,
     conversations,
+    folders,
+    folderSettings,
     selectedCustomerId,
     customerScopeMode,
     openCustomerProfile,
@@ -19,6 +21,7 @@ export const CustomersView: React.FC = () => {
   } = useCustomerServiceStore();
 
   const [query, setQuery] = useState('');
+  const [folderFilterId, setFolderFilterId] = useState<string>('all');
   const [createOpen, setCreateOpen] = useState(false);
   const [error, setError] = useState('');
   const [form, setForm] = useState({
@@ -34,18 +37,55 @@ export const CustomersView: React.FC = () => {
     ? customers.find((c) => c.id === selectedCustomerId) ?? null
     : null;
 
+  const foldersByCustomer = useMemo(() => {
+    const map = new Map<string, typeof folders>();
+    for (const folder of folders) {
+      for (const cid of folder.customerIds) {
+        const list = map.get(cid);
+        if (list) list.push(folder);
+        else map.set(cid, [folder]);
+      }
+    }
+    return map;
+  }, [folders]);
+
+  const folderUnreadMap = useMemo(() => {
+    const unreadByCustomer = new Map<string, number>();
+    for (const conv of conversations) {
+      if ((conv.unread || 0) > 0) {
+        unreadByCustomer.set(
+          conv.customerId,
+          (unreadByCustomer.get(conv.customerId) || 0) + (conv.unread || 0)
+        );
+      }
+    }
+    const map = new Map<string, number>();
+    for (const folder of folders) {
+      let total = 0;
+      for (const cid of new Set(folder.customerIds)) {
+        total += unreadByCustomer.get(cid) || 0;
+      }
+      map.set(folder.id, total);
+    }
+    return map;
+  }, [folders, conversations]);
+
   const profiles = useMemo(() => {
     const needle = query.trim().toLowerCase();
+    const activeFolder =
+      folderFilterId !== 'all' ? folders.find((f) => f.id === folderFilterId) ?? null : null;
+    const memberSet = activeFolder ? new Set(activeFolder.customerIds) : null;
     return customers
       .map((c) => buildUnifiedProfile(c, conversations))
       .filter((p) => {
+        if (memberSet && !memberSet.has(p.id)) return false;
         if (!needle) return true;
         return [p.name, p.phone, p.email, p.city, ...p.tags]
           .join(' ')
           .toLowerCase()
           .includes(needle);
       });
-  }, [customers, conversations, query]);
+  }, [customers, conversations, folders, folderFilterId, query]);
 
   if (selectedCustomer) {
     return (
@@ -114,24 +154,83 @@ export const CustomersView: React.FC = () => {
           </div>
         </div>
 
-        {/* Search */}
+        {/* Search & Folder Filters */}
         {customers.length > 0 && (
-          <div
-            className="flex max-w-md items-center gap-2 rounded-xl border px-3 py-2"
-            style={{
-              backgroundColor: 'var(--oc-bg-panel)',
-              borderColor: 'var(--oc-border-subtle)',
-            }}
-          >
-            <Search className="h-4 w-4 shrink-0" style={{ color: 'var(--oc-text-muted)' }} />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t(locale, 'customers.searchPlaceholder')}
-              className="w-full min-w-0 bg-transparent text-xs outline-none"
-              style={{ color: 'var(--oc-text-primary)' }}
-            />
+          <div className="flex flex-wrap items-center gap-3">
+            <div
+              className="flex min-w-[220px] max-w-md flex-1 items-center gap-2 rounded-xl border px-3 py-2"
+              style={{
+                backgroundColor: 'var(--oc-bg-panel)',
+                borderColor: 'var(--oc-border-subtle)',
+              }}
+            >
+              <Search className="h-4 w-4 shrink-0" style={{ color: 'var(--oc-text-muted)' }} />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={t(locale, 'customers.searchPlaceholder')}
+                className="w-full min-w-0 bg-transparent text-xs outline-none"
+                style={{ color: 'var(--oc-text-primary)' }}
+              />
+            </div>
+
+            {folders.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setFolderFilterId('all')}
+                  className="rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors"
+                  style={{
+                    backgroundColor: folderFilterId === 'all' ? 'var(--oc-accent-soft)' : 'var(--oc-bg-panel)',
+                    borderColor: folderFilterId === 'all' ? 'var(--oc-accent-border)' : 'var(--oc-border-subtle)',
+                    color: folderFilterId === 'all' ? 'var(--oc-accent-bright)' : 'var(--oc-text-secondary)',
+                  }}
+                >
+                  {t(locale, 'folders.all')}
+                </button>
+                {folders.map((folder) => {
+                  const active = folderFilterId === folder.id;
+                  const showCount = folder.showCount ?? folderSettings.showContactCount;
+                  const showGlow = folder.showUnreadGlow ?? folderSettings.showUnreadGlow;
+                  const unreadCount = folderUnreadMap.get(folder.id) || 0;
+                  const isGlowing = showGlow && unreadCount > 0;
+                  return (
+                    <button
+                      key={folder.id}
+                      type="button"
+                      onClick={() => setFolderFilterId(active ? 'all' : folder.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-all ${
+                        isGlowing ? 'oc-folder-glow' : ''
+                      }`}
+                      style={{
+                        backgroundColor: active ? 'var(--oc-accent-soft)' : 'var(--oc-bg-panel)',
+                        borderColor: isGlowing
+                          ? 'var(--oc-accent-bright)'
+                          : active
+                            ? 'var(--oc-accent-border)'
+                            : 'var(--oc-border-subtle)',
+                        color: active ? 'var(--oc-accent-bright)' : 'var(--oc-text-primary)',
+                      }}
+                    >
+                      <Folder className="h-3.5 w-3.5" style={{ color: folder.color || '#14866d' }} />
+                      <span>{folder.name}</span>
+                      {showCount && (
+                        <span
+                          className="tabular-nums rounded px-1 text-[10px] font-semibold"
+                          style={{
+                            backgroundColor: 'var(--oc-bg-canvas)',
+                            color: 'var(--oc-text-secondary)',
+                          }}
+                        >
+                          {new Set(folder.customerIds).size}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
@@ -211,9 +310,23 @@ export const CustomersView: React.FC = () => {
                           >
                             {initialsOf(p.name)}
                           </div>
-                          <span className="font-semibold" style={{ color: 'var(--oc-text-primary)' }}>
-                            {p.name}
-                          </span>
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span className="truncate font-semibold" style={{ color: 'var(--oc-text-primary)' }}>
+                              {p.name}
+                            </span>
+                            {(foldersByCustomer.get(p.id) ?? []).length > 0 && (
+                              <span className="inline-flex items-center gap-1">
+                                {(foldersByCustomer.get(p.id) ?? []).map((f) => (
+                                  <span
+                                    key={f.id}
+                                    className="h-2 w-2 rounded-full"
+                                    style={{ backgroundColor: f.color || '#14866d' }}
+                                    title={f.name}
+                                  />
+                                ))}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </td>
                       <td className="px-4 py-3" style={{ color: 'var(--oc-text-secondary)' }}>
