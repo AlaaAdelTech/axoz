@@ -25,6 +25,7 @@ import { getNodeDefinition } from '../../../registry/nodeRegistry';
 import { defaultCopilotAdapter } from '../services/copilotPlanner';
 import type { CopilotMessage, CopilotSession, ThinkingLevel } from '../types/copilot';
 import { AgentSelector } from './AgentSelector';
+import { AxozNeuralComposerField } from '../neural/AxozNeuralComposerField';
 
 const BUILDER_AVATAR_URL = '/src/assets/images/openclaw_builder_avatar_1797950583494.jpg';
 const SESSIONS_STORAGE_KEY = 'openclaw.automation.sessions.v1';
@@ -140,6 +141,7 @@ export const AiCopilotSidebar: React.FC = () => {
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const composerCardRef = useRef<HTMLDivElement>(null);
   const modelMenuRef = useRef<HTMLDivElement>(null);
   const thinkingMenuRef = useRef<HTMLDivElement>(null);
 
@@ -537,6 +539,13 @@ export const AiCopilotSidebar: React.FC = () => {
   }
 
   const isComposerActive = isComposerFocused || isComposerHovered || draft.trim().length > 0;
+  const isNeuralFieldSuppressed =
+    isComposerFocused ||
+    draft.trim().length > 0 ||
+    isStreaming ||
+    showModelMenu ||
+    showThinkingMenu ||
+    mentionQuery !== null;
   const activeModelObj = MODEL_OPTIONS.find((m) => m.id === selectedModel) ?? MODEL_OPTIONS[0];
   const activeThinkingObj = THINKING_OPTIONS.find((t) => t.id === thinkingLevel) ?? THINKING_OPTIONS[2];
 
@@ -907,8 +916,8 @@ export const AiCopilotSidebar: React.FC = () => {
       </div>
 
       {/* Bottom Composer Area */}
-      <div className="shrink-0 px-4 pb-3.5 pt-1.5">
-        <div className="mb-1.5 flex items-center justify-between">
+      <div className="relative shrink-0 px-4 pb-3.5 pt-1.5">
+        <div className="relative z-40 mb-1.5 flex items-center justify-between">
           <AgentSelector
             variant="switch"
             agents={agents}
@@ -922,12 +931,18 @@ export const AiCopilotSidebar: React.FC = () => {
         </div>
 
         <div
+          ref={composerCardRef}
           onMouseEnter={() => setIsComposerHovered(true)}
           onMouseLeave={() => setIsComposerHovered(false)}
           className={`relative flex flex-col rounded-2xl border border-[var(--oc-border-subtle)] bg-[var(--oc-bg-input)] p-3 ${
-            isComposerActive ? 'oc-composer-active' : 'oc-composer-idle'
-          }`}
+            showModelMenu || showThinkingMenu || mentionQuery !== null ? 'z-50' : 'z-20'
+          } ${isComposerActive ? 'oc-composer-active' : 'oc-composer-idle'}`}
         >
+          <AxozNeuralComposerField
+            suppressed={isNeuralFieldSuppressed}
+            hovered={isComposerHovered}
+            composerRef={composerCardRef}
+          />
           {/* @ Mention Agent Autocomplete Popover */}
           {mentionQuery !== null && mentionCandidates.length > 0 && (
             <div
