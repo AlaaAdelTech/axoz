@@ -1,0 +1,6 @@
+{
+  "name": "OpenClaw Automation Studio",
+  "description": "Enterprise workflow automation studio frontend module for OpenClaw with live DAG execution, extensible MCP registry, and modular AI Copilot agent interface.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
