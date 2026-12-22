@@ -1,17 +1,18 @@
-export { AutomationStudio, default } from './AutomationStudio';
-export { useAutomationStore } from './store/useAutomationStore';
-export { CORE_NODES, buildAllNodeDefinitions } from './registry/nodeRegistry';
-export type {
-  AutomationEdge,
-  AutomationNode,
-  ExecutionRecord,
-  McpServerDescriptor,
-  McpToolDescriptor,
-  NodeDefinition,
-  NodeExecutionState,
-  OpenClawExtensionItem,
-  OpenClawHostBridge,
-  WorkflowDocument,
-  WorkflowNodeData,
-} from './types/workflow';
-export { DEFAULT_OPENCLAW_AGENTS, DEFAULT_AGENT_SKILLS, DEFAULT_AXOZ_BLUEPRINTS } from './registry/axozCatalog';
+/**
+ * @file src/index.ts
+ * @description Public module entry point for embedding `@openclaw/automation`
+ * inside OpenClaw Control.
+ */
+
+export { AutomationStudio } from './components/AutomationStudio';
+export type { AutomationStudioProps } from './components/AutomationStudio';
+export type { OpenClawHostBridge } from './adapters/openclawHostBridge';
+export { createStandaloneHostBridge } from './adapters/openclawHostBridge';
+export {
+  buildUnifiedNodeCatalog,
+  CORE_NODE_DEFINITIONS,
+  extensionToNodeDef,
+  mcpToolToNodeDef,
+} from './registry/nodeRegistry';
+export * from './types/automation';
+export * from './features/copilot';

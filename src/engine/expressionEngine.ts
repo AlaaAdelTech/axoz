@@ -1,67 +1,144 @@
-import type { INodeExecutionData } from '../types/workflow';
+/**
+ * @file src/engine/expressionEngine.ts
+ * @description Pure expression evaluator supporting n8n-compatible syntax:
+ *   - `{{ $json.field.nested }}`
+ *   - `{{ $node["Node Label"].json.field }}`
+ *
+ * Phase-2 Integration Note:
+ * The server-side OpenClaw runner evaluates the identical syntax safely inside
+ * an isolated sandbox without `eval`/`new Function`.
+ */
 
 export interface ExpressionContext {
   currentJson: Record<string, unknown>;
-  itemIndex: number;
-  nodeOutputs: Record<string, INodeExecutionData[]>;
-  variables: Record<string, string>;
+  nodeOutputsByLabel: Record<string, Record<string, unknown>>;
 }
 
-/**
- * Safely traverses a dot-notation path inside an arbitrary JS object.
- */
-export function getByPath(obj: unknown, path: string): unknown {
-  if (!obj || typeof obj !== 'object') return undefined;
-  return path.split('.').reduce<unknown>((acc, key) => {
-    if (acc && typeof acc === 'object' && key in (acc as Record<string, unknown>)) {
-      return (acc as Record<string, unknown>)[key];
-    }
-    return undefined;
-  }, obj);
+function getByPath(obj: unknown, path: string): unknown {
+  if (!path || obj == null) return undefined;
+  const segments = path.split('.').map((s) => s.trim()).filter(Boolean);
+  let cursor: unknown = obj;
+  for (const segment of segments) {
+    if (cursor === null || typeof cursor !== 'object') return undefined;
+    cursor = (cursor as Record<string, unknown>)[segment];
+  }
+  return cursor;
 }
 
-/**
- * Evaluates a single expression token inside `{{ ... }}`.
- * Supports `$json`, `$itemIndex`, `$now`, `$today`, `$vars.*`, and `$node["Name"].json.*`.
- */
-export function evaluateSingleExpression(rawExpr: string, ctx: ExpressionContext): unknown {
-  const expr = rawExpr.trim();
+export function resolveSingleExpression(
+  expr: string,
+  context: ExpressionContext
+): unknown {
+  const cleaned = expr.trim();
 
-  if (expr === '$json') return ctx.currentJson;
-  if (expr.startsWith('$json.')) return getByPath(ctx.currentJson, expr.slice(6));
-  if (expr === '$itemIndex') return ctx.itemIndex;
-  if (expr === '$now') return new Date().toISOString();
-  if (expr === '$today') return new Date().toISOString().slice(0, 10);
-
-  if (expr.startsWith('$vars.')) {
-    return ctx.variables[expr.slice(6)] ?? '';
+  // Match $node["Label"].json.path or $node['Label'].json.path
+  const nodeMatch = cleaned.match(/^\$node\[\s*["']([^"']+)["']\s*\]\.json\.?(.*)$/);
+  if (nodeMatch) {
+    const label = nodeMatch[1];
+    const restPath = nodeMatch[2];
+    const nodeJson = context.nodeOutputsByLabel[label];
+    if (!restPath) return nodeJson;
+    return getByPath(nodeJson, restPath);
   }
 
-  const nodeRef = expr.match(/^\$node\["(.+?)"\]\.json(?:\.(.+))?$/);
-  if (nodeRef) {
-    const items = ctx.nodeOutputs[nodeRef[1]] || [];
-    const firstJson = items[0]?.json || {};
-    return nodeRef[2] ? getByPath(firstJson, nodeRef[2]) : firstJson;
+  // Match $json.path
+  if (cleaned === '$json') return context.currentJson;
+  if (cleaned.startsWith('$json.')) {
+    return getByPath(context.currentJson, cleaned.slice(6));
   }
 
-  return rawExpr;
+  return cleaned;
 }
 
-/**
- * Resolves n8n `{{ ... }}` templates inside string parameters.
- * Preserves native JS types when the entire string is a single expression.
- */
-export function resolveExpressionValue(value: unknown, ctx: ExpressionContext): unknown {
-  if (typeof value !== 'string') return value;
+export function evaluateTemplate(
+  raw: unknown,
+  context: ExpressionContext
+): string {
+  if (raw === null || raw === undefined) return '';
+  if (typeof raw !== 'string') return String(raw);
 
-  const exactSingle = value.match(/^\{\{\s*(.+?)\s*\}\}$/);
-  if (exactSingle) {
-    return evaluateSingleExpression(exactSingle[1], ctx);
-  }
-
-  return value.replace(/\{\{\s*(.+?)\s*\}\}/g, (_, inner: string) => {
-    const resolved = evaluateSingleExpression(inner, ctx);
-    if (resolved === undefined || resolved === null) return '';
-    return typeof resolved === 'object' ? JSON.stringify(resolved) : String(resolved);
+  return raw.replace(/\{\{([^}]+)\}\}/g, (_full, inner: string) => {
+    const value = resolveSingleExpression(inner, context);
+    if (value === undefined || value === null) return '';
+    if (typeof value === 'object') return JSON.stringify(value);
+    return String(value);
   });
+}
+
+export function hasExpressionSyntax(value: unknown): boolean {
+  return typeof value === 'string' && /\{\{[^}]+\}\}/.test(value);
+}
+
+export function evaluateCondition(
+  leftRaw: unknown,
+  operator: string,
+  rightRaw: unknown,
+  context: ExpressionContext
+): boolean {
+  const leftVal = evaluateTemplate(leftRaw, context);
+  const rightVal = evaluateTemplate(rightRaw, context);
+
+  const leftNum = Number(leftVal);
+  const rightNum = Number(rightVal);
+  const bothNumeric =
+    leftVal.trim() !== '' &&
+    rightVal.trim() !== '' &&
+    !Number.isNaN(leftNum) &&
+    !Number.isNaN(rightNum);
+
+  switch (operator) {
+    case 'gte':
+      return bothNumeric ? leftNum >= rightNum : leftVal >= rightVal;
+    case 'gt':
+      return bothNumeric ? leftNum > rightNum : leftVal > rightVal;
+    case 'lte':
+      return bothNumeric ? leftNum <= rightNum : leftVal <= rightVal;
+    case 'lt':
+      return bothNumeric ? leftNum < rightNum : leftVal < rightVal;
+    case 'eq':
+      return bothNumeric ? leftNum === rightNum : leftVal === rightVal;
+    case 'neq':
+      return bothNumeric ? leftNum !== rightNum : leftVal !== rightVal;
+    case 'contains':
+      return leftVal.toLowerCase().includes(rightVal.toLowerCase());
+    default:
+      return false;
+  }
+}
+
+export interface FlattenedField {
+  path: string;
+  type: string;
+  sample: string;
+}
+
+export function extractSchemaPaths(
+  obj: Record<string, unknown> | null | undefined,
+  prefix = '$json'
+): FlattenedField[] {
+  if (!obj || typeof obj !== 'object') return [];
+  const fields: FlattenedField[] = [];
+
+  for (const [key, value] of Object.entries(obj)) {
+    const path = `${prefix}.${key}`;
+    if (Array.isArray(value)) {
+      fields.push({
+        path,
+        type: `array[${value.length}]`,
+        sample: JSON.stringify(value.slice(0, 1)).slice(0, 38),
+      });
+    } else if (value !== null && typeof value === 'object') {
+      fields.push({ path, type: 'object', sample: '{...}' });
+      fields.push(
+        ...extractSchemaPaths(value as Record<string, unknown>, path)
+      );
+    } else {
+      fields.push({
+        path,
+        type: value === null ? 'null' : typeof value,
+        sample: String(value ?? 'null').slice(0, 42),
+      });
+    }
+  }
+  return fields;
 }

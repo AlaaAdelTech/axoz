@@ -1,21 +1,20 @@
-# Automation Studio (`@openclaw/automation`)
+<div align="center">
+<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
+</div>
 
-وحدة أتمتة متكاملة بمستوى **n8n+** مصممة للدمج السلس داخل واجهة **OpenClaw Control** كطبقة وظيفية مستقلة، مع وكيل ذكاء اصطناعي جانبي يبني التدفقات حياً وتكامل أصلي مع سوق إضافات OpenClaw وخوادم **MCP**.
+# Run and deploy your AI Studio app
 
-## Quick Start (Standalone Mode)
-```bash
-npm install
-npm run dev
-```
+This contains everything you need to run your app locally.
 
-## Scripts
-- `npm run dev` — تشغيل بيئة التطوير على http://localhost:5178
-- `npm run build` — التحقق من الأنواع وبناء حزمة الإنتاج
-- `npm run typecheck` — فحص TypeScript الصارم
-- `npm run test` — تشغيل اختبارات محرك الـ DAG
+View your app in AI Studio: https://ai.studio/apps/3a60b01d-7c63-490a-a1cf-0b0536ec53aa
 
-## Documentation
-- [Architecture Overview](docs/01-ARCHITECTURE.md)
-- [OpenClaw Host Integration](docs/02-OPENCLAW-INTEGRATION.md)
-- [MCP & Marketplace Registry](docs/03-MCP-AND-MARKETPLACE.md)
-- [Phase 2 Backend Specification](docs/04-PHASE2-BACKEND-SPEC.md)
+## Run Locally
+
+**Prerequisites:**  Node.js
+
+
+1. Install dependencies:
+   `npm install`
+2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
+3. Run the app:
+   `npm run dev`

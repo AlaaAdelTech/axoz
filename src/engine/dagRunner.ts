@@ -1,411 +1,423 @@
-import type {
-  AutomationEdge,
-  AutomationNode,
-  INodeExecutionData,
-  NodeExecutionState,
-  OpenClawHostBridge,
-  WorkflowDocument,
-  WorkflowNodeData,
-} from '../types/workflow';
-import { getByPath, resolveExpressionValue } from './expressionEngine';
+/**
+ * @file src/engine/dagRunner.ts
+ * @description Pure topological DAG execution engine for frontend dry-runs.
+ *
+ * Phase-2 Integration Note:
+ * When `hostBridge.executeNodeBackend` is wired, each node executes remotely
+ * on OpenClaw Control workers and streams `onStepComplete` updates via WebSocket.
+ */
 
-export interface RunnerCallbacks {
+import type {
+  ExecutionRunRecord,
+  ExecutionStepLog,
+  NodeDefinition,
+  NodeExecutionStatus,
+  WorkflowEdgeDTO,
+  WorkflowNodeDTO,
+} from '../types/automation';
+import { getNodeDefinition } from '../registry/nodeRegistry';
+import { evaluateCondition, evaluateTemplate } from './expressionEngine';
+
+export interface TopologicalPlanResult {
+  order: string[];
+  hasCycle: boolean;
+}
+
+/**
+ * Computes deterministic topological execution order using Kahn's algorithm.
+ * Sticky notes are excluded from execution.
+ */
+export function buildTopologicalOrder(
+  nodes: WorkflowNodeDTO[],
+  edges: WorkflowEdgeDTO[]
+): TopologicalPlanResult {
+  const execNodes = nodes.filter((n) => n.type !== 'stickyNote');
+  const validIds = new Set(execNodes.map((n) => n.id));
+  const inDegree = new Map<string, number>();
+  const adjacency = new Map<string, string[]>();
+
+  for (const node of execNodes) {
+    inDegree.set(node.id, 0);
+    adjacency.set(node.id, []);
+  }
+
+  for (const edge of edges) {
+    if (!validIds.has(edge.source) || !validIds.has(edge.target)) continue;
+    adjacency.get(edge.source)!.push(edge.target);
+    inDegree.set(edge.target, (inDegree.get(edge.target) ?? 0) + 1);
+  }
+
+  const queue: string[] = [];
+  for (const node of execNodes) {
+    if ((inDegree.get(node.id) ?? 0) === 0) {
+      queue.push(node.id);
+    }
+  }
+
+  const order: string[] = [];
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    order.push(current);
+    for (const nextId of adjacency.get(current) ?? []) {
+      const nextDeg = (inDegree.get(nextId) ?? 1) - 1;
+      inDegree.set(nextId, nextDeg);
+      if (nextDeg === 0) queue.push(nextId);
+    }
+  }
+
+  return {
+    order,
+    hasCycle: order.length < execNodes.length,
+  };
+}
+
+export function simulateNodeExecution(
+  node: WorkflowNodeDTO,
+  def: NodeDefinition | undefined,
+  inputJson: Record<string, unknown>,
+  nodeOutputsByLabel: Record<string, Record<string, unknown>>
+): {
+  output: Record<string, unknown>;
+  activeBranchHandle?: string;
+  durationMs: number;
+  items: number;
+  status: NodeExecutionStatus;
+} {
+  if (node.data.pinnedOutput) {
+    return {
+      output: node.data.pinnedOutput,
+      durationMs: 12,
+      items: 1,
+      status: 'success',
+    };
+  }
+
+  const ctx = { currentJson: inputJson, nodeOutputsByLabel };
+  const params = node.data.params ?? {};
+
+  // Deterministic pseudo-duration based on node type for realistic playback feel
+  const baseDuration =
+    node.data.nodeType === 'aiAgent'
+      ? 640
+      : node.data.nodeType === 'httpRequest'
+      ? 290
+      : node.data.nodeType === 'waitNode'
+      ? Math.min(Number(params.durationMs ?? 500), 1200)
+      : node.data.nodeType.startsWith('mcp:')
+      ? 340
+      : 140;
+
+  if (node.data.nodeType === 'ifCondition') {
+    const matched = evaluateCondition(
+      params.leftValue,
+      String(params.operator ?? 'eq'),
+      params.rightValue,
+      ctx
+    );
+    return {
+      output: {
+        ...inputJson,
+        conditionMatched: matched,
+        branch: matched ? 'true' : 'false',
+      },
+      activeBranchHandle: matched ? 'true' : 'false',
+      durationMs: 38,
+      items: 1,
+      status: 'success',
+    };
+  }
+
+  if (node.data.nodeType === 'switchNode') {
+    const resolvedVal = evaluateTemplate(params.field, ctx).trim();
+    const case0 = String(params.case0Value ?? '').trim();
+    const case1 = String(params.case1Value ?? '').trim();
+    const activeBranchHandle =
+      resolvedVal === case0
+        ? 'case_0'
+        : resolvedVal === case1
+        ? 'case_1'
+        : 'fallback';
+    return {
+      output: {
+        ...inputJson,
+        matchedRoute: activeBranchHandle,
+        routedValue: resolvedVal,
+      },
+      activeBranchHandle,
+      durationMs: 42,
+      items: 1,
+      status: 'success',
+    };
+  }
+
+  if (node.data.nodeType === 'codeTransform') {
+    const amount = Number(inputJson.amount ?? 0);
+    return {
+      output: {
+        ...inputJson,
+        transformed: true,
+        tier: amount >= 5000 ? 'VIP' : 'Standard',
+        processedAt: new Date().toISOString(),
+      },
+      durationMs: 65,
+      items: 1,
+      status: 'success',
+    };
+  }
+
+  const baseMock = def?.mockOutput ?? { ok: true, nodeType: node.data.nodeType };
+  const resolvedMock: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(baseMock)) {
+    resolvedMock[k] = typeof v === 'string' ? evaluateTemplate(v, ctx) : v;
+  }
+
+  const mergedOutput =
+    def?.category === 'trigger'
+      ? resolvedMock
+      : {
+          ...inputJson,
+          ...resolvedMock,
+          _executedBy: node.data.label,
+        };
+
+  return {
+    output: mergedOutput,
+    durationMs: baseDuration,
+    items: 1,
+    status: 'success',
+  };
+}
+
+export interface RunDagCallbacks {
   onNodeStart: (nodeId: string) => void;
   onNodeFinish: (
     nodeId: string,
-    result: NodeExecutionState,
-    routedHandles: string[]
+    status: NodeExecutionStatus,
+    output: Record<string, unknown> | null,
+    durationMs: number,
+    items: number,
+    error?: string | null
   ) => void;
+  onEdgeActivate: (edgeId: string, status: NodeExecutionStatus, itemCount: number) => void;
+  onStepLogged: (step: ExecutionStepLog) => void;
+  shouldAbort?: () => boolean;
 }
 
-export interface DagRunOptions {
-  variables: Record<string, string>;
-  hostBridge?: OpenClawHostBridge;
-  workflows?: WorkflowDocument[];
-  depth?: number;
+export function validateWorkflowDocumentJson(rawText: string): {
+  ok: boolean;
+  error?: string;
+  data?: { name?: string; nodes: WorkflowNodeDTO[]; edges: WorkflowEdgeDTO[] };
+} {
+  try {
+    const parsed = JSON.parse(rawText);
+    if (!parsed || typeof parsed !== 'object') {
+      return { ok: false, error: 'يجب أن يكون المحتوى كائن JSON صالحاً.' };
+    }
+    if (!Array.isArray(parsed.nodes) || !Array.isArray(parsed.edges)) {
+      return { ok: false, error: 'يجب أن يحتوي JSON على مصفوفتي nodes و edges.' };
+    }
+    return {
+      ok: true,
+      data: {
+        name: typeof parsed.name === 'string' ? parsed.name : undefined,
+        nodes: parsed.nodes,
+        edges: parsed.edges,
+      },
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'تعذّر تحليل JSON.',
+    };
+  }
 }
 
-/**
- * Normalizes arbitrary JSON inputs (single object or array) into standard n8n `INodeExecutionData[]`.
- */
-function normalizeToItems(raw: unknown): INodeExecutionData[] {
-  if (Array.isArray(raw)) {
-    return raw.map((entry, idx) =>
-      entry && typeof entry === 'object' && 'json' in (entry as Record<string, unknown>)
-        ? (entry as INodeExecutionData)
-        : { json: (entry as Record<string, unknown>) ?? { value: entry }, pairedItem: { item: idx } }
-    );
-  }
-  if (raw && typeof raw === 'object') {
-    return [{ json: raw as Record<string, unknown>, pairedItem: { item: 0 } }];
-  }
-  return [{ json: { value: raw }, pairedItem: { item: 0 } }];
-}
+export async function runDagSimulation(options: {
+  workflowId: string;
+  workflowName: string;
+  trigger: ExecutionRunRecord['trigger'];
+  nodes: WorkflowNodeDTO[];
+  edges: WorkflowEdgeDTO[];
+  catalog: NodeDefinition[];
+  executeNodeBackend?: (
+    node: WorkflowNodeDTO,
+    inputData: Record<string, unknown>
+  ) => Promise<Record<string, unknown> | null>;
+  stepDelayMs?: number;
+  callbacks: RunDagCallbacks;
+}): Promise<ExecutionRunRecord> {
+  const {
+    workflowId,
+    workflowName,
+    trigger,
+    nodes,
+    edges,
+    catalog,
+    executeNodeBackend,
+    stepDelayMs = 420,
+    callbacks,
+  } = options;
 
-/**
- * Executes a single isolated node (n8n "Test Step") using supplied input items.
- */
-export async function runSingleNodeStep(
-  node: AutomationNode,
-  inputItems: INodeExecutionData[],
-  nodeOutputs: Record<string, INodeExecutionData[]>,
-  options: DagRunOptions
-): Promise<{
-  outputsByHandle: Record<string, INodeExecutionData[]>;
-  errorMessage?: string;
-}> {
-  const data = node.data as WorkflowNodeData;
-  const p = data.params || {};
-  const ctxBase = { nodeOutputs, variables: options.variables };
+  const startedAt = new Date().toISOString();
+  const runId = `run_${Date.now().toString(36)}`;
+  const plan = buildTopologicalOrder(nodes, edges);
+  const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+  const outputsByNodeId = new Map<string, Record<string, unknown>>();
+  const outputsByLabel: Record<string, Record<string, unknown>> = {};
+  const skippedNodeIds = new Set<string>();
+  const steps: ExecutionStepLog[] = [];
+  let totalDurationMs = 0;
 
-  if (data.pinnedData && data.pinnedData.length > 0) {
-    await sleep(120);
-    return { outputsByHandle: { main: data.pinnedData } };
+  if (plan.hasCycle) {
+    return {
+      id: runId,
+      workflowId,
+      workflowName,
+      trigger,
+      status: 'error',
+      startedAt,
+      finishedAt: new Date().toISOString(),
+      totalDurationMs: 0,
+      steps: [],
+    };
   }
 
-  if (options.hostBridge?.executeNodeBackend) {
-    const out = await options.hostBridge.executeNodeBackend(node, inputItems);
-    return { outputsByHandle: { main: out } };
-  }
-
-  switch (data.nodeType) {
-    case 'trigger_manual':
-    case 'trigger_webhook':
-    case 'trigger_schedule':
-    case 'trigger_error': {
-      await sleep(140);
-      if (typeof p.samplePayload === 'string' && p.samplePayload.trim()) {
-        return { outputsByHandle: { main: normalizeToItems(JSON.parse(p.samplePayload)) } };
-      }
+  for (let i = 0; i < plan.order.length; i += 1) {
+    if (callbacks.shouldAbort?.()) {
       return {
-        outputsByHandle: {
-          main: inputItems.length > 0 ? inputItems : [{ json: { triggeredAt: new Date().toISOString() } }],
-        },
+        id: runId,
+        workflowId,
+        workflowName,
+        trigger,
+        status: 'cancelled',
+        startedAt,
+        finishedAt: new Date().toISOString(),
+        totalDurationMs,
+        steps,
       };
     }
 
-    case 'logic_if': {
-      await sleep(120);
-      const trueItems: INodeExecutionData[] = [];
-      const falseItems: INodeExecutionData[] = [];
-      const op = String(p.operator || 'equals');
-
-      inputItems.forEach((item, itemIndex) => {
-        const ctx = { ...ctxBase, currentJson: item.json, itemIndex };
-        const left = resolveExpressionValue(p.leftValue, ctx);
-        const right = resolveExpressionValue(p.rightValue, ctx);
-        let passed = false;
-
-        if (op === 'equals') passed = String(left ?? '') === String(right ?? '');
-        else if (op === 'not_equals') passed = String(left ?? '') !== String(right ?? '');
-        else if (op === 'contains') passed = String(left ?? '').includes(String(right ?? ''));
-        else if (op === 'gt') passed = Number(left) > Number(right);
-        else if (op === 'lt') passed = Number(left) < Number(right);
-        else if (op === 'exists') passed = left !== undefined && left !== null && String(left).trim() !== '';
-
-        (passed ? trueItems : falseItems).push(item);
-      });
-
-      return { outputsByHandle: { true: trueItems, false: falseItems } };
-    }
-
-    case 'logic_switch': {
-      await sleep(120);
-      const c0: INodeExecutionData[] = [];
-      const c1: INodeExecutionData[] = [];
-      const def: INodeExecutionData[] = [];
-
-      inputItems.forEach((item, itemIndex) => {
-        const ctx = { ...ctxBase, currentJson: item.json, itemIndex };
-        const val = String(resolveExpressionValue(p.expression, ctx) ?? '');
-        if (val === String(p.case0Value ?? '')) c0.push(item);
-        else if (val === String(p.case1Value ?? '')) c1.push(item);
-        else def.push(item);
-      });
-
-      return { outputsByHandle: { case_0: c0, case_1: c1, default: def } };
-    }
-
-    case 'logic_loop': {
-      await sleep(140);
-      const batchSize = Math.max(1, Number(p.batchSize) || 1);
-      const firstBatch = inputItems.slice(0, batchSize);
-      return { outputsByHandle: { loop: firstBatch, done: inputItems } };
-    }
-
-    case 'logic_wait': {
-      const ms = Math.min(3000, Math.max(40, Number(p.amount) || 300));
-      await sleep(ms);
-      return { outputsByHandle: { main: inputItems } };
-    }
-
-    case 'logic_subworkflow': {
-      await sleep(150);
-      const targetId = String(p.workflowId || '').trim();
-      const depth = options.depth || 0;
-      if (depth >= 5) {
-        throw new Error('Sub-workflow nesting limit exceeded');
-      }
-      const targetWf = options.workflows?.find(
-        (w) => w.id === targetId || w.name.toLowerCase() === targetId.toLowerCase()
-      );
-      if (!targetId || !targetWf) {
-        throw new Error(`Sub-workflow "${targetId || '(empty workflowId)'}" not found`);
-      }
-
-      const subResults = await runWorkflowDag(
-        targetWf.nodes,
-        targetWf.edges,
-        { onNodeStart: () => {}, onNodeFinish: () => {} },
-        { ...options, depth: depth + 1 }
-      );
-
-      const subNodes = targetWf.nodes.filter((n) => n.type !== 'stickyNote');
-      const outgoing = new Set(targetWf.edges.map((e) => e.source));
-      const sinkIds = subNodes.filter((n) => !outgoing.has(n.id)).map((n) => n.id);
-      let outItems: INodeExecutionData[] = [];
-      sinkIds.forEach((id) => {
-        const state = subResults[id];
-        if (state?.status === 'success') outItems.push(...(state.outputItems || []));
-      });
-      if (outItems.length === 0) {
-        const lastOk = [...subNodes]
-          .reverse()
-          .map((n) => subResults[n.id])
-          .find((st) => st?.status === 'success');
-        outItems = lastOk?.outputItems || [];
-      }
-
-      return { outputsByHandle: { main: outItems.length > 0 ? outItems : inputItems } };
-    }
-
-    case 'data_filter': {
-      await sleep(100);
-      const expected = String(p.equalsValue ?? '');
-      const filtered = inputItems.filter((item, itemIndex) => {
-        const ctx = { ...ctxBase, currentJson: item.json, itemIndex };
-        return String(resolveExpressionValue(p.field, ctx) ?? '') === expected;
-      });
-      return { outputsByHandle: { main: filtered } };
-    }
-
-    case 'data_sort': {
-      await sleep(100);
-      const field = String(p.field || 'id');
-      const dir = p.direction === 'desc' ? -1 : 1;
-      const sorted = [...inputItems].sort((a, b) => {
-        const va = getByPath(a.json, field);
-        const vb = getByPath(b.json, field);
-        return String(va ?? '').localeCompare(String(vb ?? ''), undefined, { numeric: true }) * dir;
-      });
-      return { outputsByHandle: { main: sorted } };
-    }
-
-    case 'data_aggregate': {
-      await sleep(100);
-      const dest = String(p.destinationField || 'items');
-      return {
-        outputsByHandle: {
-          main: [{ json: { [dest]: inputItems.map((i) => i.json), count: inputItems.length } }],
-        },
-      };
-    }
-
-    case 'data_limit': {
-      await sleep(90);
-      const max = Math.max(1, Number(p.maxItems) || 5);
-      return { outputsByHandle: { main: inputItems.slice(0, max) } };
-    }
-
-    case 'action_set': {
-      await sleep(110);
-      const keepOnly = Boolean(p.keepOnlySet);
-      const out = inputItems.map((item, itemIndex) => {
-        const ctx = { ...ctxBase, currentJson: item.json, itemIndex };
-        const raw = String(resolveExpressionValue(p.fieldsJson, ctx) || '{}');
-        const mapped = JSON.parse(raw) as Record<string, unknown>;
-        return {
-          json: keepOnly ? mapped : { ...item.json, ...mapped },
-          pairedItem: { item: itemIndex },
-        };
-      });
-      return { outputsByHandle: { main: out } };
-    }
-
-    case 'action_code': {
-      await sleep(130);
-      const code = String(p.code || 'return items;');
-      const fn = new Function('items', '$json', '$vars', code);
-      const res = fn(inputItems, inputItems[0]?.json || {}, options.variables);
-      return { outputsByHandle: { main: normalizeToItems(res) } };
-    }
-
-    case 'action_http': {
-      await sleep(220);
-      const out = inputItems.map((item, itemIndex) => {
-        const ctx = { ...ctxBase, currentJson: item.json, itemIndex };
-        const url = String(resolveExpressionValue(p.url, ctx) || '');
-        if (url === 'error://test') {
-          throw new Error('Simulated HTTP 500 Internal Server Error');
-        }
-        return {
-          json: {
-            statusCode: 200,
-            method: p.method || 'GET',
-            url: url || '(dry-run — no URL configured)',
-            receivedItem: item.json,
-          },
-          pairedItem: { item: itemIndex },
-        };
-      });
-      return { outputsByHandle: { main: out } };
-    }
-
-    default: {
-      await sleep(200);
-      const out = inputItems.map((item, idx) => ({
-        json: {
-          ...item.json,
-          _executedBy: data.label,
-          _nodeType: data.nodeType,
-          _mode: 'frontend-simulation',
-        },
-        pairedItem: { item: idx },
-      }));
-      return { outputsByHandle: { main: out } };
-    }
-  }
-}
-
-/**
- * Full Topological DAG Workflow Runner supporting multi-branch routing,
- * error output branches, and multi-item payload propagation.
- */
-export async function runWorkflowDag(
-  nodes: AutomationNode[],
-  edges: AutomationEdge[],
-  callbacks: RunnerCallbacks,
-  options: DagRunOptions
-): Promise<Record<string, NodeExecutionState>> {
-  const results: Record<string, NodeExecutionState> = {};
-  const labelOutputMap: Record<string, INodeExecutionData[]> = {};
-  const workflowNodes = nodes.filter((n) => n.type !== 'stickyNote');
-
-  const incomingCounts = new Map<string, number>();
-  workflowNodes.forEach((n) => incomingCounts.set(n.id, 0));
-  edges.forEach((e) => incomingCounts.set(e.target, (incomingCounts.get(e.target) || 0) + 1));
-
-  const roots = workflowNodes.filter((n) => {
-    const d = n.data as WorkflowNodeData;
-    return d.category === 'trigger' || (incomingCounts.get(n.id) ?? 0) === 0;
-  });
-
-  const queue: Array<{ nodeId: string; items: INodeExecutionData[] }> = roots.map((r) => ({
-    nodeId: r.id,
-    items: [{ json: { triggeredAt: new Date().toISOString() } }],
-  }));
-
-  const visited = new Set<string>();
-
-  while (queue.length > 0) {
-    const current = queue.shift()!;
-    if (visited.has(current.nodeId)) continue;
-    visited.add(current.nodeId);
-
-    const node = workflowNodes.find((n) => n.id === current.nodeId);
+    const nodeId = plan.order[i];
+    const node = nodeMap.get(nodeId);
     if (!node) continue;
-    const data = node.data as WorkflowNodeData;
 
-    if (data.disabled) {
-      const passState: NodeExecutionState = {
-        status: 'success',
+    if (node.data.disabled || skippedNodeIds.has(nodeId)) {
+      const status: NodeExecutionStatus = 'skipped';
+      callbacks.onNodeFinish(nodeId, status, null, 0, 0);
+      const step: ExecutionStepLog = {
+        stepIndex: steps.length + 1,
+        nodeId,
+        nodeLabel: node.data.label,
+        nodeType: node.data.nodeType,
+        status,
+        startedAt: new Date().toISOString(),
         durationMs: 0,
-        inputItems: current.items,
-        outputItems: current.items,
-        itemCount: current.items.length,
+        inputItems: 0,
+        outputItems: 0,
       };
-      results[node.id] = passState;
-      callbacks.onNodeFinish(node.id, passState, ['main']);
-      edges
-        .filter((e) => e.source === node.id)
-        .forEach((e) => queue.push({ nodeId: e.target, items: current.items }));
+      steps.push(step);
+      callbacks.onStepLogged(step);
       continue;
     }
 
-    callbacks.onNodeStart(node.id);
-    const t0 = performance.now();
-
-    try {
-      const { outputsByHandle } = await runSingleNodeStep(node, current.items, labelOutputMap, options);
-      const durationMs = Math.max(1, Math.round(performance.now() - t0));
-
-      const primaryItems =
-        outputsByHandle.main ||
-        outputsByHandle.true ||
-        outputsByHandle.done ||
-        Object.values(outputsByHandle).flat();
-
-      const routedHandles = Object.entries(outputsByHandle)
-        .filter(([, arr]) => arr.length > 0)
-        .map(([handleId]) => handleId);
-
-      const okState: NodeExecutionState = {
-        status: 'success',
-        durationMs,
-        inputItems: current.items,
-        outputItems: primaryItems,
-        itemCount: primaryItems.length,
-      };
-
-      results[node.id] = okState;
-      labelOutputMap[data.label] = primaryItems;
-      callbacks.onNodeFinish(node.id, okState, routedHandles);
-
-      // Enqueue downstream nodes matching populated output handles
-      edges
-        .filter((e) => e.source === node.id && e.sourceHandle !== 'error')
-        .forEach((edge) => {
-          const handleKey = edge.sourceHandle || 'main';
-          const branchItems = outputsByHandle[handleKey] || [];
-          if (branchItems.length > 0 || data.settings.alwaysOutputData) {
-            queue.push({ nodeId: edge.target, items: branchItems });
-          }
-        });
-    } catch (err) {
-      const durationMs = Math.max(1, Math.round(performance.now() - t0));
-      const errorMessage = err instanceof Error ? err.message : 'Node execution failed';
-      const errorItems: INodeExecutionData[] = current.items.map((it) => ({
-        json: { ...it.json, error: errorMessage },
-      }));
-
-      const failState: NodeExecutionState = {
-        status: 'error',
-        durationMs,
-        inputItems: current.items,
-        errorOutputItems: errorItems,
-        errorMessage,
-        itemCount: errorItems.length,
-      };
-      results[node.id] = failState;
-
-      if (data.settings.onError === 'continueErrorOutput') {
-        callbacks.onNodeFinish(node.id, failState, ['error']);
-        edges
-          .filter((e) => e.source === node.id && e.sourceHandle === 'error')
-          .forEach((edge) => queue.push({ nodeId: edge.target, items: errorItems }));
-      } else if (data.settings.onError === 'continueRegularOutput') {
-        callbacks.onNodeFinish(node.id, failState, ['main']);
-        edges
-          .filter((e) => e.source === node.id && e.sourceHandle !== 'error')
-          .forEach((edge) => queue.push({ nodeId: edge.target, items: errorItems }));
-      } else {
-        callbacks.onNodeFinish(node.id, failState, []);
-        break;
+    // Collect merged input payload from incoming edges
+    const incomingEdges = edges.filter((e) => e.target === nodeId);
+    let inputPayload: Record<string, unknown> = {};
+    for (const inEdge of incomingEdges) {
+      const parentOut = outputsByNodeId.get(inEdge.source);
+      if (parentOut) {
+        inputPayload = { ...inputPayload, ...parentOut };
       }
     }
+
+    callbacks.onNodeStart(nodeId);
+    await new Promise((resolve) => setTimeout(resolve, stepDelayMs));
+
+    const def = getNodeDefinition(node.data.nodeType, catalog);
+    let stepOutput: Record<string, unknown>;
+    let durationMs: number;
+    let activeBranchHandle: string | undefined;
+    let status: NodeExecutionStatus = 'success';
+    let errorMsg: string | null = null;
+
+    try {
+      const remoteResult = executeNodeBackend
+        ? await executeNodeBackend(node, inputPayload)
+        : null;
+
+      if (remoteResult) {
+        stepOutput = remoteResult;
+        durationMs = 180;
+      } else {
+        const sim = simulateNodeExecution(node, def, inputPayload, outputsByLabel);
+        stepOutput = sim.output;
+        durationMs = sim.durationMs;
+        activeBranchHandle = sim.activeBranchHandle;
+        status = sim.status;
+      }
+    } catch (err) {
+      status = 'error';
+      errorMsg = err instanceof Error ? err.message : 'فشل تنفيذ العقدة';
+      stepOutput = {};
+      durationMs = 90;
+    }
+
+    totalDurationMs += durationMs;
+    outputsByNodeId.set(nodeId, stepOutput);
+    outputsByLabel[node.data.label] = stepOutput;
+
+    callbacks.onNodeFinish(nodeId, status, stepOutput, durationMs, 1, errorMsg);
+
+    // Propagate active/skipped state along outgoing edges
+    const outgoingEdges = edges.filter((e) => e.source === nodeId);
+    for (const outEdge of outgoingEdges) {
+      const isInactiveBranch =
+        activeBranchHandle !== undefined &&
+        Boolean(outEdge.sourceHandle) &&
+        outEdge.sourceHandle !== activeBranchHandle;
+
+      if (isInactiveBranch) {
+        callbacks.onEdgeActivate(outEdge.id, 'skipped', 0);
+        // Only skip target if it has no other active incoming edges
+        const otherIncoming = edges.filter(
+          (e) => e.target === outEdge.target && e.id !== outEdge.id
+        );
+        if (otherIncoming.length === 0) {
+          skippedNodeIds.add(outEdge.target);
+        }
+      } else {
+        callbacks.onEdgeActivate(outEdge.id, status, 1);
+      }
+    }
+
+    const step: ExecutionStepLog = {
+      stepIndex: steps.length + 1,
+      nodeId,
+      nodeLabel: node.data.label,
+      nodeType: node.data.nodeType,
+      status,
+      startedAt: new Date().toISOString(),
+      durationMs,
+      inputItems: incomingEdges.length > 0 ? 1 : 0,
+      outputItems: status === 'error' ? 0 : 1,
+      inputPreview: inputPayload,
+      outputPreview: stepOutput,
+      error: errorMsg,
+    };
+    steps.push(step);
+    callbacks.onStepLogged(step);
   }
 
-  return results;
+  const hasError = steps.some((s) => s.status === 'error');
+  return {
+    id: runId,
+    workflowId,
+    workflowName,
+    trigger,
+    status: hasError ? 'error' : 'success',
+    startedAt,
+    finishedAt: new Date().toISOString(),
+    totalDurationMs,
+    steps,
+  };
 }
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

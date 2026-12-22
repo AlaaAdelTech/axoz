@@ -1,1111 +1,1383 @@
-import dagre from '@dagrejs/dagre';
-import {
-  addEdge,
-  applyEdgeChanges,
-  applyNodeChanges,
-  type Connection,
-  type EdgeChange,
-  type NodeChange,
-} from '@xyflow/react';
-import { create } from 'zustand';
-import { orchestrateAgentAction } from '../agent/services/agentOrchestrator';
-import type { AgentFolder, AgentSession } from '../agent/types/agent.types';
-import { runSingleNodeStep, runWorkflowDag } from '../engine/dagRunner';
-import {
-  DEFAULT_AGENT_SKILLS,
-  DEFAULT_AXOZ_BLUEPRINTS,
-  DEFAULT_OPENCLAW_AGENTS,
-} from '../registry/axozCatalog';
-import {
-  buildAllNodeDefinitions,
-  DEFAULT_MCP_SERVERS,
-  DEFAULT_OPENCLAW_EXTENSIONS,
-} from '../registry/nodeRegistry';
-import { loadPersistedState, savePersistedState } from '../services/persistenceService';
-import type {
-  AgentSkillDescriptor,
-  AutomationEdge,
-  AutomationNode,
-  AxozBlueprintTemplate,
-  CredentialItem,
-  ExecutionRecord,
-  McpServerDescriptor,
-  NodeBehaviorSettings,
-  NodeDefinition,
-  OpenClawAgentProfile,
-  OpenClawExtensionItem,
-  OpenClawHostBridge,
-  StickyNoteData,
-  WorkflowDocument,
-  WorkflowNodeData,
-  WorkflowSettings,
-  WorkflowVariable,
-} from '../types/workflow';
+/**
+ * @file src/store/useAutomationStore.ts
+ * @description Centralized Zustand store for `@openclaw/automation` with:
+ *   - Multi-workflow management + localStorage persistence
+ *   - 30-step Undo/Redo snapshot history
+ *   - Unified dynamic Node Registry (Core + OpenClaw Extensions + MCP Tools)
+ *   - Live Execution Monitor & Step Replay state
+ *   - UI modal/drawer/selection coordination
+ */
 
-interface Snapshot {
-  nodes: AutomationNode[];
-  edges: AutomationEdge[];
+import { create } from 'zustand';
+import {
+  DEFAULT_NODE_SETTINGS,
+  type ExecutionRunRecord,
+  type ExecutionStepLog,
+  type MarketplaceExtension,
+  type McpServerDefinition,
+  type NodeDefinition,
+  type NodeExecutionStatus,
+  type OpenClawAgent,
+  type WorkflowDocument,
+  type WorkflowEdgeDTO,
+  type WorkflowFolder,
+  type WorkflowNodeDTO,
+} from '../types/automation';
+import type { ParsedImportedWorkflow } from '../utils/workflowFolders';
+import {
+  createStandaloneHostBridge,
+  loadPersistedWorkflows,
+  persistAllWorkflows,
+  type OpenClawHostBridge,
+} from '../adapters/openclawHostBridge';
+import { SEED_WORKFLOWS } from '../data/seedWorkflows';
+import { buildUnifiedNodeCatalog, getNodeDefinition } from '../registry/nodeRegistry';
+import { autoLayoutWorkflow } from '../engine/dagLayout';
+import { runDagSimulation } from '../engine/dagRunner';
+
+interface GraphSnapshot {
+  nodes: WorkflowNodeDTO[];
+  edges: WorkflowEdgeDTO[];
+}
+
+export type OpenClawThemeMode = 'openclaw' | 'obsidian' | 'slate' | 'midnight' | 'nord' | 'light';
+export type CopilotDockMode = 'left' | 'right' | 'floating';
+export type LayoutDirection = 'LR' | 'TB';
+
+const PREFS_STORAGE_KEY = 'openclaw.automation.prefs.v2';
+const CUSTOM_NODES_STORAGE_KEY = 'openclaw.automation.customNodes.v1';
+const CUSTOM_MCP_STORAGE_KEY = 'openclaw.automation.customMcp.v1';
+const FOLDERS_STORAGE_KEY = 'openclaw.automation.folders.v1';
+
+interface StudioPrefs {
+  themeMode: OpenClawThemeMode;
+  copilotDock: CopilotDockMode;
+  copilotWidth: number;
+  copilotCollapsed: boolean;
+  layoutDirection: LayoutDirection;
+}
+
+const DEFAULT_PREFS: StudioPrefs = {
+  themeMode: 'openclaw',
+  copilotDock: 'left',
+  copilotWidth: 368,
+  copilotCollapsed: false,
+  layoutDirection: 'LR',
+};
+
+const VALID_THEMES: OpenClawThemeMode[] = ['openclaw', 'obsidian', 'slate', 'midnight', 'nord', 'light'];
+
+function loadStudioPrefs(): StudioPrefs {
+  if (typeof window === 'undefined') return DEFAULT_PREFS;
+  try {
+    const raw = window.localStorage.getItem(PREFS_STORAGE_KEY);
+    if (!raw) return DEFAULT_PREFS;
+    const parsed = JSON.parse(raw) as Partial<StudioPrefs>;
+    const themeMode: OpenClawThemeMode =
+      parsed.themeMode && VALID_THEMES.includes(parsed.themeMode)
+        ? parsed.themeMode
+        : DEFAULT_PREFS.themeMode;
+    const copilotDock: CopilotDockMode =
+      parsed.copilotDock === 'left' || parsed.copilotDock === 'right' || parsed.copilotDock === 'floating'
+        ? parsed.copilotDock
+        : DEFAULT_PREFS.copilotDock;
+    const copilotWidth =
+      typeof parsed.copilotWidth === 'number'
+        ? Math.min(620, Math.max(300, Math.round(parsed.copilotWidth)))
+        : DEFAULT_PREFS.copilotWidth;
+    const layoutDirection: LayoutDirection =
+      parsed.layoutDirection === 'TB' || parsed.layoutDirection === 'LR'
+        ? parsed.layoutDirection
+        : DEFAULT_PREFS.layoutDirection;
+    return {
+      themeMode,
+      copilotDock,
+      copilotWidth,
+      copilotCollapsed: Boolean(parsed.copilotCollapsed),
+      layoutDirection,
+    };
+  } catch {
+    return DEFAULT_PREFS;
+  }
+}
+
+function saveStudioPrefs(prefs: StudioPrefs): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
+  } catch {
+    // Ignore storage quota errors in restricted sandboxes
+  }
+}
+
+function loadCustomNodes(): NodeDefinition[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(CUSTOM_NODES_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as NodeDefinition[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveCustomNodes(list: NodeDefinition[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(CUSTOM_NODES_STORAGE_KEY, JSON.stringify(list));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function loadCustomMcpServers(): McpServerDefinition[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(CUSTOM_MCP_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as McpServerDefinition[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveCustomMcpServers(list: McpServerDefinition[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(CUSTOM_MCP_STORAGE_KEY, JSON.stringify(list));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function loadWorkflowFolders(): WorkflowFolder[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(FOLDERS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as WorkflowFolder[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveWorkflowFolders(folders: WorkflowFolder[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(FOLDERS_STORAGE_KEY, JSON.stringify(folders));
+  } catch {
+    // Ignore storage quota errors
+  }
 }
 
 export interface ToastNotice {
+  id: string;
   message: string;
-  type: 'success' | 'error' | 'info';
+  tone: 'info' | 'success' | 'error';
 }
 
-interface AutomationStore {
+export interface AutomationState {
+  hostBridge: OpenClawHostBridge;
   workflows: WorkflowDocument[];
+  folders: WorkflowFolder[];
   activeWorkflowId: string;
-  nodes: AutomationNode[];
-  edges: AutomationEdge[];
+  past: GraphSnapshot[];
+  future: GraphSnapshot[];
+  clipboardNode: WorkflowNodeDTO | null;
 
-  past: Snapshot[];
-  future: Snapshot[];
-  clipboard: AutomationNode[];
-
-  selectedNodeId: string | null;
-  inspectorTab: 'parameters' | 'settings';
-  isAxozOpen: boolean;
-  isAiSidebarOpen: boolean;
-  isHistoryOpen: boolean;
-  isCommandPaletteOpen: boolean;
-  isCredentialsOpen: boolean;
-  isSettingsOpen: boolean;
-  pendingEdgeInsertId: string | null;
-  pendingPortConnect: { nodeId: string; handleId: string } | null;
-
-  toast: ToastNotice | null;
-  showToast: (message: string, type?: ToastNotice['type']) => void;
-
-  isRunning: boolean;
-  executions: ExecutionRecord[];
-  selectedExecutionId: string | null;
-
-  credentials: CredentialItem[];
-  variables: WorkflowVariable[];
-
-  extensions: OpenClawExtensionItem[];
-  mcpServers: McpServerDescriptor[];
-  blueprints: AxozBlueprintTemplate[];
+  // Dynamic OpenClaw Host Data
+  agents: OpenClawAgent[];
+  extensions: MarketplaceExtension[];
+  mcpServers: McpServerDefinition[];
+  customNodeDefs: NodeDefinition[];
   catalog: NodeDefinition[];
 
-  agents: OpenClawAgentProfile[];
-  skillsCatalog: AgentSkillDescriptor[];
-  agentFolders: AgentFolder[];
-  aiSessions: AgentSession[];
-  activeAiSessionId: string;
-  isAiBuilding: boolean;
+  // Execution State
+  isExecuting: boolean;
+  abortRequested: boolean;
+  executionHistory: ExecutionRunRecord[];
+  activeRunId: string | null;
+  focusedStepNodeId: string | null;
+  isReplaying: boolean;
 
-  hostBridge?: OpenClawHostBridge;
-  initHostBridge: (bridge?: OpenClawHostBridge) => Promise<void>;
-  persistWorkspace: () => void;
+  // UI Visibility & Host-Adaptive Preferences
+  isNodeDrawerOpen: boolean;
+  isCopilotOpen: boolean;
+  isRegistryOpen: boolean;
+  isCommandPaletteOpen: boolean;
+  isJsonModalOpen: boolean;
+  isExecutionConsoleOpen: boolean;
+  isCanvasLocked: boolean;
+  snapToGrid: boolean;
+  themeMode: OpenClawThemeMode;
+  copilotDock: CopilotDockMode;
+  copilotWidth: number;
+  copilotCollapsed: boolean;
+  layoutDirection: LayoutDirection;
+  confirmDeleteWorkflowId: string | null;
+  confirmDeleteFolderId: string | null;
+  jsonModalMode: 'workflow' | 'folder';
+  jsonModalTargetFolderId: string | null;
+  inspectedNodeId: string | null;
+  pendingFocusNodeId: string | null;
+  toast: ToastNotice | null;
 
-  // Canvas & History
-  onNodesChange: (changes: NodeChange<AutomationNode>[]) => void;
-  onEdgesChange: (changes: EdgeChange<AutomationEdge>[]) => void;
-  onConnect: (connection: Connection) => void;
-  pushHistory: () => void;
+  // Actions
+  init: (customBridge?: OpenClawHostBridge) => Promise<void>;
+  getActiveWorkflow: () => WorkflowDocument;
+  setActiveWorkflow: (id: string) => void;
+  createWorkflow: (name?: string, folderId?: string | null) => void;
+  duplicateWorkflow: (id: string) => void;
+  deleteWorkflow: (id: string) => void;
+  renameActiveWorkflow: (name: string) => void;
+  toggleActiveWorkflowEnabled: () => void;
+  saveActiveWorkflow: () => Promise<void>;
+  importWorkflowJson: (
+    name: string | undefined,
+    nodes: WorkflowNodeDTO[],
+    edges: WorkflowEdgeDTO[],
+    options?: { createNew?: boolean; folderId?: string | null }
+  ) => void;
+
+  // Folder Management & Bulk Import
+  createFolder: (name: string, color?: string) => WorkflowFolder | null;
+  renameFolder: (folderId: string, name: string) => void;
+  toggleFolderCollapsed: (folderId: string) => void;
+  deleteFolder: (folderId: string) => void;
+  moveWorkflowToFolder: (workflowId: string, folderId: string | null) => void;
+  importFolderWorkflows: (
+    folderName: string,
+    workflows: ParsedImportedWorkflow[],
+    folderColor?: string
+  ) => WorkflowFolder | null;
+  openJsonModal: (mode: 'workflow' | 'folder', targetFolderId?: string | null) => void;
+
+  // Graph mutations (with undo/redo snapshots)
+  pushSnapshot: () => void;
   undo: () => void;
   redo: () => void;
-  copySelected: () => void;
-  pasteClipboard: () => void;
-  duplicateSelected: () => void;
-  duplicateNode: (nodeId: string) => void;
-  deleteNode: (nodeId: string) => void;
-  deleteEdge: (edgeId: string) => void;
-  autoLayout: () => void;
-
-  // Edge Insert & Quick Connect
-  openEdgeInsert: (edgeId: string) => void;
-  openQuickConnect: (nodeId: string, handleId: string) => void;
-  insertNodeOnEdge: (edgeId: string, def: NodeDefinition) => void;
-  addAndConnectFromNode: (sourceId: string, handleId: string, def: NodeDefinition) => void;
-
-  // Workflows & Settings
-  createWorkflow: () => void;
-  switchWorkflow: (id: string) => void;
-  renameActiveWorkflow: (name: string) => void;
-  toggleActiveWorkflow: () => void;
-  updateWorkflowSettings: (patch: Partial<WorkflowSettings>) => void;
-  importBlueprint: (bp: AxozBlueprintTemplate) => void;
-  exportActiveWorkflowJson: () => string;
-  importWorkflowJson: (raw: string) => boolean;
-
-  // Node CRUD
-  addNodeFromDef: (def: NodeDefinition, position?: { x: number; y: number }) => string;
+  setNodes: (nodes: WorkflowNodeDTO[], recordHistory?: boolean) => void;
+  setEdges: (edges: WorkflowEdgeDTO[], recordHistory?: boolean) => void;
+  addNodeFromDef: (def: NodeDefinition, position?: { x: number; y: number }, connectFrom?: { sourceId: string; sourceHandle?: string }) => WorkflowNodeDTO;
   addStickyNote: (position?: { x: number; y: number }) => void;
-  updateNodeData: (nodeId: string, patch: Partial<WorkflowNodeData>) => void;
-  updateStickyNote: (nodeId: string, patch: Partial<StickyNoteData>) => void;
+  updateNodeData: (nodeId: string, patch: Partial<WorkflowNodeDTO['data']>, recordHistory?: boolean) => void;
+  deleteNode: (nodeId: string) => void;
+  duplicateNode: (nodeId: string) => void;
+  copyNode: (nodeId: string) => void;
+  pasteNode: () => void;
+  deleteEdge: (edgeId: string) => void;
+  insertNodeBetweenEdge: (edgeId: string, def: NodeDefinition) => void;
+  applyAutoLayout: (direction?: 'LR' | 'TB') => void;
+  clearRuntimeStatuses: () => void;
 
-  // Panels & Modals
-  openInspector: (nodeId: string) => void;
-  closeInspector: () => void;
-  setInspectorTab: (tab: 'parameters' | 'settings') => void;
-  setAxozOpen: (open: boolean) => void;
-  setAiSidebarOpen: (open: boolean) => void;
-  setHistoryOpen: (open: boolean) => void;
-  setCommandPaletteOpen: (open: boolean) => void;
-  setCredentialsOpen: (open: boolean) => void;
-  setSettingsOpen: (open: boolean) => void;
-  setSelectedExecutionId: (id: string | null) => void;
+  // Registry / Host / Developer updates
+  toggleExtensionInstall: (extensionId: string) => Promise<void>;
+  toggleMcpServerConnection: (serverId: string) => Promise<void>;
+  addCustomNodeDef: (def: NodeDefinition) => void;
+  deleteCustomNodeDef: (type: string) => void;
+  addCustomMcpServer: (server: McpServerDefinition) => void;
 
-  // Credentials & Variables
-  addCredential: (cred: CredentialItem) => void;
-  deleteCredential: (id: string) => void;
-  addVariable: (v: WorkflowVariable) => void;
-  deleteVariable: (id: string) => void;
+  // Execution Actions
+  runWorkflow: (trigger?: ExecutionRunRecord['trigger']) => Promise<void>;
+  stopWorkflow: () => void;
+  testSingleNode: (nodeId: string) => Promise<void>;
+  replayRun: (runId: string) => Promise<void>;
+  selectRunRecord: (runId: string) => void;
+  focusNodeOnCanvas: (nodeId: string) => void;
+  clearPendingFocusNode: () => void;
 
-  // Axoz & MCP
-  toggleInstallExtension: (extId: string) => void;
-  addMcpServer: (server: McpServerDescriptor) => void;
-  toggleMcpConnection: (serverId: string) => void;
-
-  // Execution
-  executeActiveWorkflow: () => Promise<void>;
-  executeSingleNode: (nodeId: string) => Promise<void>;
-  loadExecutionIntoCanvas: (executionId: string) => void;
-
-  // Agent Folders & Sessions
-  createAgentFolder: (name: string) => void;
-  toggleFolderCollapse: (folderId: string) => void;
-  moveSessionToFolder: (sessionId: string, folderId: string) => void;
-  createAiSession: () => void;
-  switchAiSession: (sessionId: string) => void;
-  deleteAiSession: (sessionId: string) => void;
-  setSessionAgent: (agentId: string) => void;
-  toggleSessionSkill: (skillId: string) => void;
-  setSessionCustomContext: (context: string) => void;
-  setSessionIncludeCanvas: (include: boolean) => void;
-  setSessionModel: (model: string) => void;
-  setSessionReasoning: (level: 'Low' | 'Medium' | 'High') => void;
-  sendAiPrompt: (prompt: string) => Promise<void>;
+  // UI toggles
+  setUiFlag: (
+    key:
+      | 'isNodeDrawerOpen'
+      | 'isCopilotOpen'
+      | 'isRegistryOpen'
+      | 'isCommandPaletteOpen'
+      | 'isJsonModalOpen'
+      | 'isExecutionConsoleOpen'
+      | 'isCanvasLocked'
+      | 'snapToGrid',
+    value: boolean
+  ) => void;
+  setThemeMode: (mode: OpenClawThemeMode) => void;
+  setCopilotDock: (dock: CopilotDockMode) => void;
+  setCopilotWidth: (width: number) => void;
+  setCopilotCollapsed: (collapsed: boolean) => void;
+  setLayoutDirection: (dir: LayoutDirection) => void;
+  setConfirmDeleteWorkflowId: (id: string | null) => void;
+  setConfirmDeleteFolderId: (id: string | null) => void;
+  setInspectedNodeId: (nodeId: string | null) => void;
+  showToast: (message: string, tone?: ToastNotice['tone']) => void;
+  dismissToast: () => void;
 }
 
-const DEFAULT_NODE_SETTINGS: NodeBehaviorSettings = {
-  onError: 'stopWorkflow',
-  retryOnFail: false,
-  maxRetries: 2,
-  waitBetweenTriesMs: 1000,
-  timeoutMs: 30000,
-  alwaysOutputData: false,
-  notes: '',
-};
+const MAX_HISTORY = 30;
+let toastTimer: ReturnType<typeof setTimeout> | null = null;
 
-const DEFAULT_WF_SETTINGS: WorkflowSettings = {
-  timezone: 'UTC',
-  executionTimeoutSec: 300,
-  saveExecutionProgress: true,
-  errorWorkflowId: '',
-};
-
-const initialTriggerNode: AutomationNode = {
-  id: 'node_start_1',
-  type: 'automationNode',
-  position: { x: 140, y: 180 },
-  data: {
-    nodeType: 'trigger_manual',
-    label: 'Manual Trigger',
-    subtitle: 'Start workflow manually or via Agent',
-    category: 'trigger',
-    color: '#f59e0b',
-    iconName: 'Play',
-    params: { samplePayload: '[\n  { "id": 1, "status": "ok" }\n]' },
-    settings: { ...DEFAULT_NODE_SETTINGS },
-    pinnedData: null,
-  },
-};
-
-const defaultWorkflow: WorkflowDocument = {
-  id: 'wf_1',
-  name: 'Untitled Automation',
-  active: false,
-  updatedAt: new Date().toISOString(),
-  nodes: [initialTriggerNode],
-  edges: [],
-  settings: { ...DEFAULT_WF_SETTINGS },
-};
-
-const defaultFolders: AgentFolder[] = [
-  { id: 'folder_general', name: 'General Automations', collapsed: false, createdAt: new Date().toISOString() },
-  { id: 'folder_mcp', name: 'MCP & Integrations', collapsed: false, createdAt: new Date().toISOString() },
-];
-
-function makeNewAiSession(index: number, agent = DEFAULT_OPENCLAW_AGENTS[0]): AgentSession {
+function cloneGraph(wf: WorkflowDocument): GraphSnapshot {
   return {
-    id: `chat_${Date.now()}_${index}`,
-    folderId: 'folder_general',
-    title: `Conversation ${index}`,
-    updatedAt: new Date().toLocaleTimeString(),
-    agentId: agent.id,
-    model: 'deepseek-v4.1-flash-1017',
-    reasoning: 'Medium',
-    enabledSkillIds: [...agent.defaultSkillIds],
-    customContext: '',
-    includeCanvasContext: true,
-    messages: [
-      {
-        id: `welcome_${Date.now()}`,
-        role: 'assistant',
-        agentName: agent.name,
-        content: 'Ready to build or optimize your automation.',
-        timestamp: new Date().toLocaleTimeString(),
-      },
-    ],
+    nodes: JSON.parse(JSON.stringify(wf.nodes)),
+    edges: JSON.parse(JSON.stringify(wf.edges)),
   };
 }
 
-const persisted = loadPersistedState();
-const bootWorkflows = persisted?.workflows?.length ? persisted.workflows : [defaultWorkflow];
-const bootActiveWfId = persisted?.activeWorkflowId || bootWorkflows[0].id;
-const bootActiveWf = bootWorkflows.find((w) => w.id === bootActiveWfId) || bootWorkflows[0];
-const bootSessions = persisted?.aiSessions?.length ? persisted.aiSessions : [makeNewAiSession(1)];
-const bootActiveSessionId = persisted?.activeAiSessionId || bootSessions[0].id;
-const bootMcps = persisted?.mcpServers?.length ? persisted.mcpServers : DEFAULT_MCP_SERVERS;
+function makeInitialWorkflows(): WorkflowDocument[] {
+  const persisted = typeof window !== 'undefined' ? loadPersistedWorkflows() : null;
+  return persisted ?? SEED_WORKFLOWS;
+}
 
-export const useAutomationStore = create<AutomationStore>((set, get) => ({
-  workflows: bootWorkflows,
-  activeWorkflowId: bootActiveWf.id,
-  nodes: bootActiveWf.nodes,
-  edges: bootActiveWf.edges,
-
+export const useAutomationStore = create<AutomationState>((set, get) => ({
+  hostBridge: createStandaloneHostBridge(),
+  workflows: SEED_WORKFLOWS,
+  folders: loadWorkflowFolders(),
+  activeWorkflowId: SEED_WORKFLOWS[0].id,
   past: [],
   future: [],
-  clipboard: [],
+  clipboardNode: null,
 
-  selectedNodeId: null,
-  inspectorTab: 'parameters',
-  isAxozOpen: false,
-  isAiSidebarOpen: true,
-  isHistoryOpen: false,
+  agents: [],
+  extensions: [],
+  mcpServers: [],
+  customNodeDefs: loadCustomNodes(),
+  catalog: buildUnifiedNodeCatalog([], [], loadCustomNodes()),
+
+  isExecuting: false,
+  abortRequested: false,
+  executionHistory: [],
+  activeRunId: null,
+  focusedStepNodeId: null,
+  isReplaying: false,
+
+  isNodeDrawerOpen: false,
+  isCopilotOpen: true,
+  isRegistryOpen: false,
   isCommandPaletteOpen: false,
-  isCredentialsOpen: false,
-  isSettingsOpen: false,
-  pendingEdgeInsertId: null,
-  pendingPortConnect: null,
-
+  isJsonModalOpen: false,
+  isExecutionConsoleOpen: false,
+  isCanvasLocked: false,
+  snapToGrid: true,
+  themeMode: loadStudioPrefs().themeMode,
+  copilotDock: loadStudioPrefs().copilotDock,
+  copilotWidth: loadStudioPrefs().copilotWidth,
+  copilotCollapsed: loadStudioPrefs().copilotCollapsed,
+  layoutDirection: loadStudioPrefs().layoutDirection,
+  confirmDeleteWorkflowId: null,
+  confirmDeleteFolderId: null,
+  jsonModalMode: 'workflow',
+  jsonModalTargetFolderId: null,
+  inspectedNodeId: null,
+  pendingFocusNodeId: null,
   toast: null,
-  showToast: (message, type = 'info') => {
-    set({ toast: { message, type } });
-    setTimeout(() => {
-      if (get().toast?.message === message) set({ toast: null });
-    }, 2600);
+
+  async init(customBridge) {
+    const bridge = customBridge ?? createStandaloneHostBridge();
+    const initialWorkflows = customBridge ? SEED_WORKFLOWS : makeInitialWorkflows();
+
+    const [agents, extensions, hostMcpServers] = await Promise.all([
+      bridge.getAgents(),
+      bridge.getMarketplaceExtensions(),
+      bridge.getMcpServers(),
+    ]);
+    const customNodes = loadCustomNodes();
+    const customMcp = loadCustomMcpServers();
+    const mcpServers = [...hostMcpServers, ...customMcp];
+    const catalog = buildUnifiedNodeCatalog(extensions, mcpServers, customNodes);
+
+    set({
+      hostBridge: bridge,
+      workflows: initialWorkflows,
+      activeWorkflowId: initialWorkflows[0]?.id ?? SEED_WORKFLOWS[0].id,
+      agents,
+      extensions,
+      mcpServers,
+      customNodeDefs: customNodes,
+      catalog,
+    });
   },
 
-  isRunning: false,
-  executions: [],
-  selectedExecutionId: null,
+  getActiveWorkflow() {
+    const { workflows, activeWorkflowId } = get();
+    return workflows.find((w) => w.id === activeWorkflowId) ?? workflows[0];
+  },
 
-  credentials: persisted?.credentials || [],
-  variables: persisted?.variables || [],
+  setActiveWorkflow(id) {
+    set({
+      activeWorkflowId: id,
+      past: [],
+      future: [],
+      inspectedNodeId: null,
+      focusedStepNodeId: null,
+    });
+  },
 
-  extensions: DEFAULT_OPENCLAW_EXTENSIONS,
-  mcpServers: bootMcps,
-  blueprints: DEFAULT_AXOZ_BLUEPRINTS,
-  catalog: buildAllNodeDefinitions(DEFAULT_OPENCLAW_EXTENSIONS, bootMcps),
+  createWorkflow(name, folderId = null) {
+    const now = new Date().toISOString();
+    const id = `wf_${Date.now().toString(36)}`;
+    const triggerNode: WorkflowNodeDTO = {
+      id: `n_${Date.now().toString(36)}`,
+      type: 'automationNode',
+      position: { x: 140, y: 180 },
+      data: {
+        label: 'Webhook Trigger',
+        nodeType: 'webhookTrigger',
+        params: { path: `/hooks/${id}`, method: 'POST', authMode: 'bearer' },
+        settings: { ...DEFAULT_NODE_SETTINGS },
+      },
+    };
+    const nextWf: WorkflowDocument = {
+      id,
+      name: name?.trim() || `تدفق جديد ${get().workflows.length + 1}`,
+      description: 'تدفق أتمتة جديد داخل OpenClaw Studio.',
+      active: false,
+      version: 1,
+      tags: ['مسودة'],
+      createdAt: now,
+      updatedAt: now,
+      nodes: [triggerNode],
+      edges: [],
+      folderId: folderId ?? null,
+      defaultAgentId: get().agents[0]?.id,
+    };
+    const nextList = [nextWf, ...get().workflows];
+    persistAllWorkflows(nextList);
+    set({
+      workflows: nextList,
+      activeWorkflowId: id,
+      past: [],
+      future: [],
+      inspectedNodeId: null,
+    });
+    get().showToast(`تم إنشاء "${nextWf.name}"`, 'success');
+  },
 
-  agents: DEFAULT_OPENCLAW_AGENTS,
-  skillsCatalog: DEFAULT_AGENT_SKILLS,
-  agentFolders: persisted?.agentFolders?.length ? persisted.agentFolders : defaultFolders,
-  aiSessions: bootSessions,
-  activeAiSessionId: bootActiveSessionId,
-  isAiBuilding: false,
+  duplicateWorkflow(id) {
+    const src = get().workflows.find((w) => w.id === id);
+    if (!src) return;
+    const now = new Date().toISOString();
+    const copy: WorkflowDocument = {
+      ...JSON.parse(JSON.stringify(src)),
+      id: `wf_${Date.now().toString(36)}`,
+      name: `${src.name} (نسخة)`,
+      active: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const nextList = [copy, ...get().workflows];
+    persistAllWorkflows(nextList);
+    set({ workflows: nextList, activeWorkflowId: copy.id, past: [], future: [] });
+    get().showToast('تم نسخ التدفق', 'success');
+  },
 
-  persistWorkspace: () => {
-    const s = get();
-    const syncedWorkflows = s.workflows.map((w) =>
-      w.id === s.activeWorkflowId
-        ? { ...w, nodes: s.nodes, edges: s.edges, updatedAt: new Date().toISOString() }
+  deleteWorkflow(id) {
+    const { workflows, activeWorkflowId } = get();
+    if (workflows.length <= 1) {
+      get().showToast('لا يمكن حذف آخر تدفق متاح', 'error');
+      return;
+    }
+    const nextList = workflows.filter((w) => w.id !== id);
+    persistAllWorkflows(nextList);
+    set({
+      workflows: nextList,
+      activeWorkflowId: activeWorkflowId === id ? nextList[0].id : activeWorkflowId,
+      past: [],
+      future: [],
+      inspectedNodeId: null,
+    });
+    get().showToast('تم حذف التدفق', 'info');
+  },
+
+  renameActiveWorkflow(name) {
+    const activeId = get().activeWorkflowId;
+    const nextList = get().workflows.map((w) =>
+      w.id === activeId ? { ...w, name, updatedAt: new Date().toISOString() } : w
+    );
+    persistAllWorkflows(nextList);
+    set({ workflows: nextList });
+  },
+
+  toggleActiveWorkflowEnabled() {
+    const active = get().getActiveWorkflow();
+    const nextState = !active.active;
+    const nextList = get().workflows.map((w) =>
+      w.id === active.id
+        ? { ...w, active: nextState, updatedAt: new Date().toISOString() }
         : w
     );
-    savePersistedState({
-      workflows: syncedWorkflows,
-      activeWorkflowId: s.activeWorkflowId,
-      credentials: s.credentials,
-      variables: s.variables,
-      mcpServers: s.mcpServers,
-      agentFolders: s.agentFolders,
-      aiSessions: s.aiSessions,
-      activeAiSessionId: s.activeAiSessionId,
-    });
+    persistAllWorkflows(nextList);
+    set({ workflows: nextList });
+    get().showToast(
+      nextState ? 'تم تفعيل التدفق' : 'تم إيقاف التدفق',
+      nextState ? 'success' : 'info'
+    );
   },
 
-  initHostBridge: async (bridge) => {
-    set({ hostBridge: bridge });
-    if (!bridge) return;
-    const [exts, mcps, agents, skills, bps, creds] = await Promise.all([
-      bridge.getMarketplaceExtensions ? bridge.getMarketplaceExtensions() : Promise.resolve(get().extensions),
-      bridge.getMcpServers ? bridge.getMcpServers() : Promise.resolve(get().mcpServers),
-      bridge.getAgents ? bridge.getAgents() : Promise.resolve(get().agents),
-      bridge.getAgentSkills ? bridge.getAgentSkills() : Promise.resolve(get().skillsCatalog),
-      bridge.getBlueprints ? bridge.getBlueprints() : Promise.resolve(get().blueprints),
-      bridge.getCredentials ? bridge.getCredentials() : Promise.resolve(get().credentials),
-    ]);
-    set({
-      extensions: exts,
-      mcpServers: mcps,
-      agents,
-      skillsCatalog: skills,
-      blueprints: bps,
-      credentials: creds,
-      catalog: buildAllNodeDefinitions(exts, mcps),
-    });
+  async saveActiveWorkflow() {
+    const active = get().getActiveWorkflow();
+    const result = await get().hostBridge.onSaveWorkflow(active);
+    if (result.ok) {
+      const nextList = get().workflows.map((w) =>
+        w.id === active.id ? { ...w, updatedAt: result.savedAt } : w
+      );
+      set({ workflows: nextList });
+      get().showToast('تم حفظ التدفق بنجاح', 'success');
+    } else {
+      get().showToast('تعذّر حفظ التدفق', 'error');
+    }
   },
 
-  pushHistory: () => {
-    const { nodes, edges, past } = get();
+  importWorkflowJson(name, nodes, edges, options) {
+    const now = new Date().toISOString();
+    if (options?.createNew) {
+      const id = `wf_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+      const nextWf: WorkflowDocument = {
+        id,
+        name: name?.trim() || `تدفق مستورد ${get().workflows.length + 1}`,
+        description: 'تدفق مستورد داخل OpenClaw Studio.',
+        active: false,
+        version: 1,
+        tags: ['مستورد'],
+        createdAt: now,
+        updatedAt: now,
+        nodes,
+        edges,
+        folderId: options.folderId ?? null,
+        defaultAgentId: get().agents[0]?.id,
+      };
+      const nextList = [nextWf, ...get().workflows];
+      persistAllWorkflows(nextList);
+      set({
+        workflows: nextList,
+        activeWorkflowId: id,
+        past: [],
+        future: [],
+        inspectedNodeId: null,
+      });
+      get().showToast(`تم استيراد "${nextWf.name}" كـتدفق جديد`, 'success');
+      return;
+    }
+    get().pushSnapshot();
+    const activeId = get().activeWorkflowId;
+    const nextList = get().workflows.map((w) =>
+      w.id === activeId
+        ? {
+            ...w,
+            name: name ?? w.name,
+            nodes,
+            edges,
+            folderId: options && 'folderId' in options ? options.folderId : w.folderId,
+            updatedAt: now,
+          }
+        : w
+    );
+    persistAllWorkflows(nextList);
+    set({ workflows: nextList });
+    get().showToast('تم استيراد مخطط JSON بنجاح', 'success');
+  },
+
+  createFolder(name, color = '#14866d') {
+    const cleanName = name.trim();
+    if (!cleanName) return null;
+    const now = new Date().toISOString();
+    const folder: WorkflowFolder = {
+      id: `fld_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+      name: cleanName,
+      color,
+      collapsed: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const nextFolders = [folder, ...get().folders];
+    saveWorkflowFolders(nextFolders);
+    set({ folders: nextFolders });
+    get().showToast(`تم إنشاء مجلد "${cleanName}"`, 'success');
+    return folder;
+  },
+
+  renameFolder(folderId, name) {
+    const cleanName = name.trim();
+    if (!cleanName) return;
+    const nextFolders = get().folders.map((f) =>
+      f.id === folderId ? { ...f, name: cleanName, updatedAt: new Date().toISOString() } : f
+    );
+    saveWorkflowFolders(nextFolders);
+    set({ folders: nextFolders });
+  },
+
+  toggleFolderCollapsed(folderId) {
+    const nextFolders = get().folders.map((f) =>
+      f.id === folderId ? { ...f, collapsed: !f.collapsed } : f
+    );
+    saveWorkflowFolders(nextFolders);
+    set({ folders: nextFolders });
+  },
+
+  deleteFolder(folderId) {
+    const nextFolders = get().folders.filter((f) => f.id !== folderId);
+    const nextWorkflows = get().workflows.map((w) =>
+      w.folderId === folderId ? { ...w, folderId: null } : w
+    );
+    saveWorkflowFolders(nextFolders);
+    persistAllWorkflows(nextWorkflows);
+    set({ folders: nextFolders, workflows: nextWorkflows });
+    get().showToast('تم حذف المجلد ونقل تدفقاته إلى الرئيسية', 'info');
+  },
+
+  moveWorkflowToFolder(workflowId, folderId) {
+    const nextWorkflows = get().workflows.map((w) =>
+      w.id === workflowId
+        ? { ...w, folderId, updatedAt: new Date().toISOString() }
+        : w
+    );
+    persistAllWorkflows(nextWorkflows);
+    set({ workflows: nextWorkflows });
+    const targetName = folderId
+      ? get().folders.find((f) => f.id === folderId)?.name
+      : null;
+    get().showToast(
+      targetName ? `تم نقل التدفق إلى "${targetName}"` : 'تم إرجاع التدفق إلى بدون مجلد',
+      'success'
+    );
+  },
+
+  importFolderWorkflows(folderName, importedList, folderColor = '#14866d') {
+    if (importedList.length === 0) return null;
+    const now = new Date().toISOString();
+    const cleanName = folderName.trim() || 'فولدر مستورد';
+    const folder: WorkflowFolder = {
+      id: `fld_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+      name: cleanName,
+      color: folderColor,
+      collapsed: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const defaultAgentId = get().agents[0]?.id;
+    const createdWorkflows: WorkflowDocument[] = importedList.map((item, idx) => ({
+      id: `wf_${Date.now().toString(36)}_${idx}_${Math.random().toString(36).slice(2, 5)}`,
+      name: item.name || `تدفق مستورد ${idx + 1}`,
+      description: item.description ?? 'تم استيراده ضمن مجلد.',
+      active: Boolean(item.active),
+      version: 1,
+      tags: item.tags && item.tags.length > 0 ? item.tags : ['مستورد'],
+      createdAt: now,
+      updatedAt: now,
+      nodes: item.nodes,
+      edges: item.edges,
+      folderId: folder.id,
+      defaultAgentId,
+    }));
+
+    const nextFolders = [folder, ...get().folders];
+    const nextWorkflows = [...createdWorkflows, ...get().workflows];
+    saveWorkflowFolders(nextFolders);
+    persistAllWorkflows(nextWorkflows);
     set({
-      past: [...past.slice(-29), { nodes: structuredClone(nodes), edges: structuredClone(edges) }],
+      folders: nextFolders,
+      workflows: nextWorkflows,
+      activeWorkflowId: createdWorkflows[0].id,
+      past: [],
       future: [],
+      inspectedNodeId: null,
+    });
+    get().showToast(
+      `تم استيراد مجلد "${cleanName}" (${createdWorkflows.length} تدفق)`,
+      'success'
+    );
+    return folder;
+  },
+
+  openJsonModal(mode, targetFolderId = null) {
+    set({
+      isJsonModalOpen: true,
+      jsonModalMode: mode,
+      jsonModalTargetFolderId: targetFolderId,
     });
   },
 
-  undo: () => {
-    const { past, future, nodes, edges } = get();
+  pushSnapshot() {
+    const active = get().getActiveWorkflow();
+    const nextPast = [...get().past, cloneGraph(active)].slice(-MAX_HISTORY);
+    set({ past: nextPast, future: [] });
+  },
+
+  undo() {
+    const { past, future, activeWorkflowId, workflows } = get();
     if (past.length === 0) return;
-    const prev = past[past.length - 1];
+    const current = get().getActiveWorkflow();
+    const previous = past[past.length - 1];
+    const nextList = workflows.map((w) =>
+      w.id === activeWorkflowId
+        ? { ...w, nodes: previous.nodes, edges: previous.edges }
+        : w
+    );
+    persistAllWorkflows(nextList);
     set({
-      nodes: prev.nodes,
-      edges: prev.edges,
+      workflows: nextList,
       past: past.slice(0, -1),
-      future: [{ nodes: structuredClone(nodes), edges: structuredClone(edges) }, ...future],
+      future: [cloneGraph(current), ...future].slice(0, MAX_HISTORY),
     });
-    get().persistWorkspace();
   },
 
-  redo: () => {
-    const { past, future, nodes, edges } = get();
+  redo() {
+    const { past, future, activeWorkflowId, workflows } = get();
     if (future.length === 0) return;
-    const next = future[0];
+    const current = get().getActiveWorkflow();
+    const nextSnap = future[0];
+    const nextList = workflows.map((w) =>
+      w.id === activeWorkflowId
+        ? { ...w, nodes: nextSnap.nodes, edges: nextSnap.edges }
+        : w
+    );
+    persistAllWorkflows(nextList);
     set({
-      nodes: next.nodes,
-      edges: next.edges,
-      past: [...past, { nodes: structuredClone(nodes), edges: structuredClone(edges) }],
+      workflows: nextList,
+      past: [...past, cloneGraph(current)].slice(-MAX_HISTORY),
       future: future.slice(1),
     });
-    get().persistWorkspace();
   },
 
-  onNodesChange: (changes) => {
-    set((s) => ({ nodes: applyNodeChanges(changes, s.nodes) }));
-    get().persistWorkspace();
+  setNodes(nodes, recordHistory = false) {
+    if (recordHistory) get().pushSnapshot();
+    const activeId = get().activeWorkflowId;
+    const nextList = get().workflows.map((w) =>
+      w.id === activeId ? { ...w, nodes } : w
+    );
+    persistAllWorkflows(nextList);
+    set({ workflows: nextList });
   },
 
-  onEdgesChange: (changes) => {
-    set((s) => ({ edges: applyEdgeChanges(changes, s.edges) }));
-    get().persistWorkspace();
+  setEdges(edges, recordHistory = false) {
+    if (recordHistory) get().pushSnapshot();
+    const activeId = get().activeWorkflowId;
+    const nextList = get().workflows.map((w) =>
+      w.id === activeId ? { ...w, edges } : w
+    );
+    persistAllWorkflows(nextList);
+    set({ workflows: nextList });
   },
 
-  onConnect: (connection) => {
-    get().pushHistory();
-    set((s) => ({
-      edges: addEdge(
-        {
-          ...connection,
-          id: `e_${Date.now()}`,
-          type: 'dataFlow',
-          data: { isErrorBranch: connection.sourceHandle === 'error' },
-        },
-        s.edges
-      ),
-    }));
-    get().persistWorkspace();
-  },
-
-  copySelected: () => {
-    const selected = get().nodes.filter((n) => n.selected);
-    if (selected.length > 0) {
-      set({ clipboard: structuredClone(selected) });
-      get().showToast(`Copied ${selected.length} node(s)`, 'info');
-    }
-  },
-
-  pasteClipboard: () => {
-    const { clipboard } = get();
-    if (clipboard.length === 0) return;
-    get().pushHistory();
-    const clones = clipboard.map((n, idx) => ({
-      ...structuredClone(n),
-      id: `node_${Date.now()}_${idx}`,
-      position: { x: n.position.x + 40, y: n.position.y + 40 },
-      selected: true,
-    }));
-    set((s) => ({ nodes: [...s.nodes.map((n) => ({ ...n, selected: false })), ...clones] }));
-    get().persistWorkspace();
-  },
-
-  duplicateSelected: () => {
-    const selected = get().nodes.filter((n) => n.selected);
-    if (selected.length === 0) return;
-    get().pushHistory();
-    const clones = selected.map((n, idx) => ({
-      ...structuredClone(n),
-      id: `node_${Date.now()}_${idx}`,
-      position: { x: n.position.x + 45, y: n.position.y + 45 },
-      selected: true,
-    }));
-    set((s) => ({ nodes: [...s.nodes.map((n) => ({ ...n, selected: false })), ...clones] }));
-    get().persistWorkspace();
-  },
-
-  duplicateNode: (nodeId) => {
-    const target = get().nodes.find((n) => n.id === nodeId);
-    if (!target) return;
-    get().pushHistory();
-    const clone: AutomationNode = {
-      ...structuredClone(target),
-      id: `node_${Date.now()}`,
-      position: { x: target.position.x + 45, y: target.position.y + 45 },
-      selected: true,
+  addNodeFromDef(def, position, connectFrom) {
+    get().pushSnapshot();
+    const active = get().getActiveWorkflow();
+    const count = active.nodes.filter((n) => n.type !== 'stickyNote').length;
+    const fallbackPos = {
+      x: 160 + (count % 5) * 260,
+      y: 160 + Math.floor(count / 5) * 140,
     };
-    set((s) => ({ nodes: [...s.nodes, clone] }));
-    get().persistWorkspace();
-  },
 
-  deleteNode: (nodeId) => {
-    get().pushHistory();
-    set((s) => ({
-      nodes: s.nodes.filter((n) => n.id !== nodeId),
-      edges: s.edges.filter((e) => e.source !== nodeId && e.target !== nodeId),
-      selectedNodeId: s.selectedNodeId === nodeId ? null : s.selectedNodeId,
-    }));
-    get().persistWorkspace();
-  },
-
-  deleteEdge: (edgeId) => {
-    get().pushHistory();
-    set((s) => ({ edges: s.edges.filter((e) => e.id !== edgeId) }));
-    get().persistWorkspace();
-  },
-
-  autoLayout: () => {
-    const { nodes, edges } = get();
-    get().pushHistory();
-    const g = new dagre.graphlib.Graph();
-    g.setDefaultEdgeLabel(() => ({}));
-    g.setGraph({ rankdir: 'LR', nodesep: 65, ranksep: 115 });
-    nodes.forEach((n) => {
-      if (n.type !== 'stickyNote') g.setNode(n.id, { width: 245, height: 105 });
-    });
-    edges.forEach((e) => g.setEdge(e.source, e.target));
-    dagre.layout(g);
-    set({
-      nodes: nodes.map((n) => {
-        if (n.type === 'stickyNote') return n;
-        const pos = g.node(n.id);
-        return pos ? { ...n, position: { x: pos.x - 122, y: pos.y - 52 } } : n;
-      }),
-    });
-    get().persistWorkspace();
-  },
-
-  openEdgeInsert: (edgeId) =>
-    set({ pendingEdgeInsertId: edgeId, pendingPortConnect: null, isCommandPaletteOpen: true }),
-
-  openQuickConnect: (nodeId, handleId) =>
-    set({ pendingPortConnect: { nodeId, handleId }, pendingEdgeInsertId: null, isCommandPaletteOpen: true }),
-
-  insertNodeOnEdge: (edgeId, def) => {
-    const edge = get().edges.find((e) => e.id === edgeId);
-    if (!edge) return;
-    const src = get().nodes.find((n) => n.id === edge.source);
-    const tgt = get().nodes.find((n) => n.id === edge.target);
-    const midPos =
-      src && tgt
-        ? { x: (src.position.x + tgt.position.x) / 2, y: (src.position.y + tgt.position.y) / 2 }
-        : undefined;
-    const newNodeId = get().addNodeFromDef(def, midPos);
-    set((s) => ({
-      edges: [
-        ...s.edges.filter((e) => e.id !== edgeId),
-        { id: `e_${Date.now()}_a`, source: edge.source, sourceHandle: edge.sourceHandle, target: newNodeId, type: 'dataFlow', data: {} },
-        { id: `e_${Date.now()}_b`, source: newNodeId, sourceHandle: 'main', target: edge.target, targetHandle: edge.targetHandle, type: 'dataFlow', data: {} },
-      ],
-      pendingEdgeInsertId: null,
-    }));
-    get().persistWorkspace();
-  },
-
-  addAndConnectFromNode: (sourceId, handleId, def) => {
-    const src = get().nodes.find((n) => n.id === sourceId);
-    const pos = src ? { x: src.position.x + 310, y: src.position.y } : undefined;
-    const newNodeId = get().addNodeFromDef(def, pos);
-    set((s) => ({
-      edges: [
-        ...s.edges,
-        { id: `e_${Date.now()}`, source: sourceId, sourceHandle: handleId, target: newNodeId, type: 'dataFlow', data: {} },
-      ],
-      pendingPortConnect: null,
-    }));
-    get().persistWorkspace();
-  },
-
-  createWorkflow: () => {
-    const { workflows, activeWorkflowId, nodes, edges } = get();
-    const updatedList = workflows.map((w) =>
-      w.id === activeWorkflowId ? { ...w, nodes, edges, updatedAt: new Date().toISOString() } : w
-    );
-    const id = `wf_${Date.now()}`;
-    const blank: WorkflowDocument = {
-      id,
-      name: `Automation ${workflows.length + 1}`,
-      active: false,
-      updatedAt: new Date().toISOString(),
-      nodes: [{ ...structuredClone(initialTriggerNode), id: `node_${Date.now()}` }],
-      edges: [],
-      settings: { ...DEFAULT_WF_SETTINGS },
-    };
-    set({
-      workflows: [...updatedList, blank],
-      activeWorkflowId: id,
-      nodes: blank.nodes,
-      edges: [],
-      selectedNodeId: null,
-      past: [],
-      future: [],
-    });
-    get().persistWorkspace();
-  },
-
-  switchWorkflow: (id) => {
-    const { workflows, activeWorkflowId, nodes, edges } = get();
-    if (id === activeWorkflowId) return;
-    const saved = workflows.map((w) =>
-      w.id === activeWorkflowId ? { ...w, nodes, edges, updatedAt: new Date().toISOString() } : w
-    );
-    const next = saved.find((w) => w.id === id);
-    if (!next) return;
-    set({
-      workflows: saved,
-      activeWorkflowId: id,
-      nodes: next.nodes,
-      edges: next.edges,
-      selectedNodeId: null,
-      past: [],
-      future: [],
-    });
-    get().persistWorkspace();
-  },
-
-  renameActiveWorkflow: (name) => {
-    set((s) => ({
-      workflows: s.workflows.map((w) => (w.id === s.activeWorkflowId ? { ...w, name } : w)),
-    }));
-    get().persistWorkspace();
-  },
-
-  toggleActiveWorkflow: () => {
-    set((s) => ({
-      workflows: s.workflows.map((w) => (w.id === s.activeWorkflowId ? { ...w, active: !w.active } : w)),
-    }));
-    get().persistWorkspace();
-  },
-
-  updateWorkflowSettings: (patch) => {
-    set((s) => ({
-      workflows: s.workflows.map((w) =>
-        w.id === s.activeWorkflowId ? { ...w, settings: { ...w.settings, ...patch } } : w
-      ),
-    }));
-    get().persistWorkspace();
-  },
-
-  importBlueprint: (bp) => {
-    get().pushHistory();
-    set((s) => ({
-      nodes: structuredClone(bp.nodes),
-      edges: structuredClone(bp.edges),
-      isAxozOpen: false,
-      workflows: s.workflows.map((w) => (w.id === s.activeWorkflowId ? { ...w, name: bp.title } : w)),
-    }));
-    get().persistWorkspace();
-    get().showToast(`Blueprint "${bp.title}" loaded`, 'success');
-  },
-
-  exportActiveWorkflowJson: () => {
-    const wf = get().workflows.find((w) => w.id === get().activeWorkflowId);
-    return JSON.stringify(
-      { name: wf?.name || 'Untitled', settings: wf?.settings || DEFAULT_WF_SETTINGS, nodes: get().nodes, edges: get().edges },
-      null,
-      2
-    );
-  },
-
-  importWorkflowJson: (raw) => {
-    try {
-      const parsed = JSON.parse(raw) as { name?: string; nodes?: AutomationNode[]; edges?: AutomationEdge[] };
-      if (!Array.isArray(parsed.nodes) || !Array.isArray(parsed.edges)) {
-        get().showToast('Invalid workflow JSON format', 'error');
-        return false;
-      }
-      get().pushHistory();
-      set((s) => ({
-        nodes: parsed.nodes!,
-        edges: parsed.edges!,
-        workflows: s.workflows.map((w) =>
-          w.id === s.activeWorkflowId && parsed.name ? { ...w, name: parsed.name } : w
-        ),
-      }));
-      get().persistWorkspace();
-      get().showToast('Workflow imported successfully', 'success');
-      return true;
-    } catch {
-      get().showToast('Failed to parse JSON file', 'error');
-      return false;
-    }
-  },
-
-  addNodeFromDef: (def, position) => {
-    get().pushHistory();
-    const id = `node_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
-    const defaults: Record<string, unknown> = {};
-    def.paramsSchema.forEach((f) => {
-      if (f.defaultValue !== undefined) defaults[f.key] = f.defaultValue;
-    });
-    const count = get().nodes.length;
-    const pos = position || { x: 180 + (count % 4) * 70, y: 140 + (count % 3) * 60 };
-    const newNode: AutomationNode = {
-      id,
+    const newNode: WorkflowNodeDTO = {
+      id: `n_${Date.now().toString(36)}_${Math.floor(Math.random() * 999)}`,
       type: 'automationNode',
-      position: pos,
+      position: position ?? fallbackPos,
       data: {
+        label: def.name,
         nodeType: def.type,
-        label: def.label,
-        subtitle: def.description,
-        category: def.category,
-        color: def.color,
-        iconName: def.iconName,
-        params: defaults,
+        params: JSON.parse(JSON.stringify(def.defaultParams)),
         settings: { ...DEFAULT_NODE_SETTINGS },
-        pinnedData: null,
       },
     };
-    set((s) => ({ nodes: [...s.nodes, newNode] }));
-    get().persistWorkspace();
-    return id;
-  },
 
-  addStickyNote: (position) => {
-    get().pushHistory();
-    const note: AutomationNode = {
-      id: `note_${Date.now()}`,
-      type: 'stickyNote',
-      position: position || { x: 240, y: 90 },
-      data: { text: 'Add workflow documentation or notes here...', color: 'amber' },
-    };
-    set((s) => ({ nodes: [...s.nodes, note] }));
-    get().persistWorkspace();
-  },
-
-  updateNodeData: (nodeId, patch) => {
-    set((s) => ({
-      nodes: s.nodes.map((n) => (n.id === nodeId ? { ...n, data: { ...(n.data as WorkflowNodeData), ...patch } } : n)),
-    }));
-    get().persistWorkspace();
-  },
-
-  updateStickyNote: (nodeId, patch) => {
-    set((s) => ({
-      nodes: s.nodes.map((n) => (n.id === nodeId ? { ...n, data: { ...(n.data as StickyNoteData), ...patch } } : n)),
-    }));
-    get().persistWorkspace();
-  },
-
-  openInspector: (nodeId) => set({ selectedNodeId: nodeId, inspectorTab: 'parameters' }),
-  closeInspector: () => set({ selectedNodeId: null }),
-  setInspectorTab: (tab) => set({ inspectorTab: tab }),
-  setAxozOpen: (open) => set({ isAxozOpen: open }),
-  setAiSidebarOpen: (open) => set({ isAiSidebarOpen: open }),
-  setHistoryOpen: (open) => set({ isHistoryOpen: open }),
-  setCommandPaletteOpen: (open) =>
-    set({
-      isCommandPaletteOpen: open,
-      pendingEdgeInsertId: open ? get().pendingEdgeInsertId : null,
-      pendingPortConnect: open ? get().pendingPortConnect : null,
-    }),
-  setCredentialsOpen: (open) => set({ isCredentialsOpen: open }),
-  setSettingsOpen: (open) => set({ isSettingsOpen: open }),
-  setSelectedExecutionId: (id) => set({ selectedExecutionId: id }),
-
-  addCredential: (cred) => {
-    set((s) => ({ credentials: [...s.credentials, cred] }));
-    get().persistWorkspace();
-  },
-  deleteCredential: (id) => {
-    set((s) => ({ credentials: s.credentials.filter((c) => c.id !== id) }));
-    get().persistWorkspace();
-  },
-  addVariable: (v) => {
-    set((s) => ({ variables: [...s.variables, v] }));
-    get().persistWorkspace();
-  },
-  deleteVariable: (id) => {
-    set((s) => ({ variables: s.variables.filter((x) => x.id !== id) }));
-    get().persistWorkspace();
-  },
-
-  toggleInstallExtension: (extId) => {
-    const nextExts = get().extensions.map((e) => (e.id === extId ? { ...e, installed: !e.installed } : e));
-    set({ extensions: nextExts, catalog: buildAllNodeDefinitions(nextExts, get().mcpServers) });
-  },
-  addMcpServer: (server) => {
-    const nextServers = [...get().mcpServers, server];
-    set({ mcpServers: nextServers, catalog: buildAllNodeDefinitions(get().extensions, nextServers) });
-    get().persistWorkspace();
-  },
-  toggleMcpConnection: (serverId) => {
-    const nextServers = get().mcpServers.map((srv) =>
-      srv.id === serverId ? { ...srv, connected: !srv.connected } : srv
-    );
-    set({ mcpServers: nextServers, catalog: buildAllNodeDefinitions(get().extensions, nextServers) });
-    get().persistWorkspace();
-  },
-
-  executeActiveWorkflow: async () => {
-    const { isRunning, nodes, edges, activeWorkflowId, workflows, variables, hostBridge } = get();
-    if (isRunning) return;
-    const varsMap = Object.fromEntries(variables.map((v) => [v.key, v.value]));
-
-    set({
-      isRunning: true,
-      nodes: nodes.map((n) =>
-        n.type === 'stickyNote' ? n : { ...n, data: { ...(n.data as WorkflowNodeData), execState: { status: 'idle' } } }
-      ),
-      edges: edges.map((e) => ({ ...e, data: { ...e.data, isRunning: false, isSuccess: false, itemCount: undefined } })),
-    });
-
-    const t0 = performance.now();
-    const nodeResults = await runWorkflowDag(
-      get().nodes,
-      get().edges,
-      {
-        onNodeStart: (nodeId) => {
-          set((s) => ({
-            nodes: s.nodes.map((n) =>
-              n.id === nodeId ? { ...n, data: { ...(n.data as WorkflowNodeData), execState: { status: 'running' } } } : n
-            ),
-            edges: s.edges.map((e) => (e.target === nodeId ? { ...e, data: { ...e.data, isRunning: true } } : e)),
-          }));
-        },
-        onNodeFinish: (nodeId, result, routedHandles) => {
-          set((s) => ({
-            nodes: s.nodes.map((n) =>
-              n.id === nodeId ? { ...n, data: { ...(n.data as WorkflowNodeData), execState: result } } : n
-            ),
-            edges: s.edges.map((e) => {
-              if (e.source === nodeId && routedHandles.includes(e.sourceHandle || 'main')) {
-                return { ...e, data: { ...e.data, isRunning: false, isSuccess: true, itemCount: result.itemCount || 1 } };
-              }
-              if (e.target === nodeId) {
-                return { ...e, data: { ...e.data, isRunning: false } };
-              }
-              return e;
-            }),
-          }));
-        },
-      },
-      {
-        variables: varsMap,
-        hostBridge,
-        workflows: workflows.map((w) =>
-          w.id === activeWorkflowId ? { ...w, nodes, edges, updatedAt: new Date().toISOString() } : w
-        ),
-      }
-    );
-
-    const hasError = Object.values(nodeResults).some((r) => r.status === 'error');
-    const wf = workflows.find((w) => w.id === activeWorkflowId);
-    const durationMs = Math.round(performance.now() - t0);
-
-    const record: ExecutionRecord = {
-      id: `exec_${Date.now()}`,
-      workflowId: activeWorkflowId,
-      workflowName: wf?.name || 'Untitled',
-      startedAt: new Date().toLocaleTimeString(),
-      durationMs,
-      status: hasError ? 'error' : 'success',
-      triggerType: 'Manual',
-      nodeResults,
-    };
-
-    set((s) => ({
-      isRunning: false,
-      executions: [record, ...s.executions.slice(0, 24)],
-      selectedExecutionId: record.id,
-    }));
-    get().showToast(
-      hasError ? `Execution finished with errors (${durationMs}ms)` : `Workflow executed in ${durationMs}ms`,
-      hasError ? 'error' : 'success'
-    );
-  },
-
-  executeSingleNode: async (nodeId) => {
-    const { nodes, edges, variables, hostBridge } = get();
-    const node = nodes.find((n) => n.id === nodeId);
-    if (!node || node.type === 'stickyNote') return;
-
-    const parentEdge = edges.find((e) => e.target === nodeId);
-    const parentNode = parentEdge ? nodes.find((n) => n.id === parentEdge.source) : undefined;
-    const parentOutput = (parentNode?.data as WorkflowNodeData | undefined)?.execState?.outputItems;
-    const inputItems = parentOutput || (node.data as WorkflowNodeData).execState?.inputItems || [{ json: { test: true } }];
-
-    set((s) => ({
-      nodes: s.nodes.map((n) =>
-        n.id === nodeId ? { ...n, data: { ...(n.data as WorkflowNodeData), execState: { status: 'running' } } } : n
-      ),
-    }));
-
-    const t0 = performance.now();
-    try {
-      const varsMap = Object.fromEntries(variables.map((v) => [v.key, v.value]));
-      const { outputsByHandle } = await runSingleNodeStep(node, inputItems, {}, { variables: varsMap, hostBridge });
-      const out = Object.values(outputsByHandle).flat();
-      set((s) => ({
-        nodes: s.nodes.map((n) =>
-          n.id === nodeId
-            ? {
-                ...n,
-                data: {
-                  ...(n.data as WorkflowNodeData),
-                  execState: {
-                    status: 'success',
-                    durationMs: Math.max(1, Math.round(performance.now() - t0)),
-                    inputItems,
-                    outputItems: out,
-                    itemCount: out.length,
-                  },
-                },
-              }
-            : n
-        ),
-      }));
-    } catch (err) {
-      set((s) => ({
-        nodes: s.nodes.map((n) =>
-          n.id === nodeId
-            ? {
-                ...n,
-                data: {
-                  ...(n.data as WorkflowNodeData),
-                  execState: {
-                    status: 'error',
-                    durationMs: Math.max(1, Math.round(performance.now() - t0)),
-                    inputItems,
-                    errorMessage: err instanceof Error ? err.message : 'Step failed',
-                  },
-                },
-              }
-            : n
-        ),
-      }));
-    }
-  },
-
-  loadExecutionIntoCanvas: (executionId) => {
-    const rec = get().executions.find((e) => e.id === executionId);
-    if (!rec) return;
-    set((s) => ({
-      selectedExecutionId: executionId,
-      nodes: s.nodes.map((n) => {
-        if (n.type === 'stickyNote') return n;
-        const execState = rec.nodeResults[n.id];
-        return execState ? { ...n, data: { ...(n.data as WorkflowNodeData), execState } } : n;
-      }),
-    }));
-    get().showToast('Loaded execution snapshot into canvas', 'info');
-  },
-
-  createAgentFolder: (name) => {
-    set((s) => ({
-      agentFolders: [
-        ...s.agentFolders,
-        { id: `folder_${Date.now()}`, name, collapsed: false, createdAt: new Date().toISOString() },
-      ],
-    }));
-    get().persistWorkspace();
-  },
-  toggleFolderCollapse: (folderId) => {
-    set((s) => ({
-      agentFolders: s.agentFolders.map((f) => (f.id === folderId ? { ...f, collapsed: !f.collapsed } : f)),
-    }));
-    get().persistWorkspace();
-  },
-  moveSessionToFolder: (sessionId, folderId) => {
-    set((s) => ({
-      aiSessions: s.aiSessions.map((c) => (c.id === sessionId ? { ...c, folderId } : c)),
-    }));
-    get().persistWorkspace();
-  },
-
-  createAiSession: () => {
-    const { aiSessions, agents } = get();
-    const s = makeNewAiSession(aiSessions.length + 1, agents[0]);
-    set({ aiSessions: [s, ...aiSessions], activeAiSessionId: s.id });
-    get().persistWorkspace();
-  },
-  switchAiSession: (sessionId) => {
-    set({ activeAiSessionId: sessionId });
-    get().persistWorkspace();
-  },
-  deleteAiSession: (sessionId) => {
-    const { aiSessions, activeAiSessionId, agents } = get();
-    const remaining = aiSessions.filter((s) => s.id !== sessionId);
-    if (remaining.length === 0) {
-      const fresh = makeNewAiSession(1, agents[0]);
-      set({ aiSessions: [fresh], activeAiSessionId: fresh.id });
-    } else {
-      set({
-        aiSessions: remaining,
-        activeAiSessionId: activeAiSessionId === sessionId ? remaining[0].id : activeAiSessionId,
+    const nextEdges = [...active.edges];
+    if (connectFrom) {
+      nextEdges.push({
+        id: `e_${Date.now().toString(36)}`,
+        source: connectFrom.sourceId,
+        sourceHandle: connectFrom.sourceHandle ?? 'out',
+        target: newNode.id,
+        targetHandle: 'in',
+        label:
+          connectFrom.sourceHandle === 'true'
+            ? 'True'
+            : connectFrom.sourceHandle === 'false'
+            ? 'False'
+            : undefined,
       });
     }
-    get().persistWorkspace();
-  },
-  setSessionAgent: (agentId) => {
-    const agent = get().agents.find((a) => a.id === agentId);
-    if (!agent) return;
-    set((s) => ({
-      aiSessions: s.aiSessions.map((c) =>
-        c.id === s.activeAiSessionId
-          ? { ...c, agentId: agent.id, enabledSkillIds: [...agent.defaultSkillIds] }
-          : c
-      ),
-    }));
-    get().persistWorkspace();
-  },
-  toggleSessionSkill: (skillId) => {
-    set((s) => ({
-      aiSessions: s.aiSessions.map((c) => {
-        if (c.id !== s.activeAiSessionId) return c;
-        const has = c.enabledSkillIds.includes(skillId);
-        return {
-          ...c,
-          enabledSkillIds: has ? c.enabledSkillIds.filter((id) => id !== skillId) : [...c.enabledSkillIds, skillId],
-        };
-      }),
-    }));
-    get().persistWorkspace();
-  },
-  setSessionCustomContext: (customContext) => {
-    set((s) => ({
-      aiSessions: s.aiSessions.map((c) => (c.id === s.activeAiSessionId ? { ...c, customContext } : c)),
-    }));
-    get().persistWorkspace();
-  },
-  setSessionIncludeCanvas: (includeCanvasContext) => {
-    set((s) => ({
-      aiSessions: s.aiSessions.map((c) => (c.id === s.activeAiSessionId ? { ...c, includeCanvasContext } : c)),
-    }));
-    get().persistWorkspace();
-  },
-  setSessionModel: (model) => {
-    set((s) => ({
-      aiSessions: s.aiSessions.map((c) => (c.id === s.activeAiSessionId ? { ...c, model } : c)),
-    }));
-    get().persistWorkspace();
-  },
-  setSessionReasoning: (reasoning) => {
-    set((s) => ({
-      aiSessions: s.aiSessions.map((c) => (c.id === s.activeAiSessionId ? { ...c, reasoning } : c)),
-    }));
-    get().persistWorkspace();
+
+    const nextList = get().workflows.map((w) =>
+      w.id === active.id
+        ? {
+            ...w,
+            nodes: [...w.nodes, newNode],
+            edges: nextEdges,
+            updatedAt: new Date().toISOString(),
+          }
+        : w
+    );
+    persistAllWorkflows(nextList);
+    set({ workflows: nextList });
+    return newNode;
   },
 
-  sendAiPrompt: async (prompt) => {
-    const { isAiBuilding, catalog, activeAiSessionId, aiSessions, agents, nodes, edges } = get();
-    const session = aiSessions.find((s) => s.id === activeAiSessionId);
-    if (!prompt.trim() || isAiBuilding || !session) return;
+  addStickyNote(position) {
+    get().pushSnapshot();
+    const active = get().getActiveWorkflow();
+    const existingNotes = active.nodes.filter((n) => n.type === 'stickyNote').length;
+    const flowNodes = active.nodes.filter((n) => n.type !== 'stickyNote');
+    const minY = flowNodes.length > 0 ? Math.min(...flowNodes.map((n) => n.position.y)) : 140;
+    const smartPos = {
+      x: 240 + (existingNotes % 3) * 280,
+      y: Math.max(-180, minY - 175) + Math.floor(existingNotes / 3) * 40,
+    };
+    const note: WorkflowNodeDTO = {
+      id: `note_${Date.now().toString(36)}`,
+      type: 'stickyNote',
+      position: position ?? smartPos,
+      data: {
+        label: 'ملاحظة',
+        nodeType: 'stickyNote',
+        params: {},
+        settings: { ...DEFAULT_NODE_SETTINGS },
+        noteTitle: 'ملاحظة هندسية',
+        noteText: 'أضف ملاحظة توضيحية حول منطق هذا القسم...',
+        noteTone: 'amber',
+        noteCollapsed: false,
+      },
+    };
+    const nextList = get().workflows.map((w) =>
+      w.id === active.id ? { ...w, nodes: [...w.nodes, note] } : w
+    );
+    persistAllWorkflows(nextList);
+    set({ workflows: nextList });
+  },
 
-    const activeAgent = agents.find((a) => a.id === session.agentId) || agents[0];
-    const autoTitle =
-      session.messages.length <= 1 ? prompt.slice(0, 32) + (prompt.length > 32 ? '...' : '') : session.title;
-
-    set((s) => ({
-      isAiBuilding: true,
-      aiSessions: s.aiSessions.map((c) =>
-        c.id === activeAiSessionId
-          ? {
-              ...c,
-              title: autoTitle,
-              updatedAt: new Date().toLocaleTimeString(),
-              messages: [
-                ...c.messages,
-                { id: `msg_${Date.now()}`, role: 'user', content: prompt, timestamp: new Date().toLocaleTimeString() },
-              ],
-            }
-          : c
-      ),
-    }));
-
-    const contextPrefix = session.customContext ? ` [Context: ${session.customContext}]` : '';
-    const result = orchestrateAgentAction(prompt + contextPrefix, catalog, nodes, edges);
-
-    get().pushHistory();
-    if (result.replaceCanvas) {
-      set({ nodes: [], edges: [], selectedNodeId: null });
-    }
-
-    const assistantId = `msg_ai_${Date.now()}`;
-    set((s) => ({
-      aiSessions: s.aiSessions.map((c) =>
-        c.id === activeAiSessionId
-          ? {
-              ...c,
-              messages: [
-                ...c.messages,
-                {
-                  id: assistantId,
-                  role: 'assistant',
-                  agentName: activeAgent.name,
-                  modelUsed: session.model,
-                  content: 'Executing architectural plan on canvas...',
-                  steps: [],
-                  timestamp: new Date().toLocaleTimeString(),
-                },
-              ],
-            }
-          : c
-      ),
-    }));
-
-    for (let i = 0; i < result.nodesToAdd.length; i++) {
-      await new Promise((r) => setTimeout(r, 340));
-      const node = result.nodesToAdd[i];
-      const stepLog = result.steps[i] || `Added node: ${(node.data as WorkflowNodeData).label}`;
-      set((s) => ({
-        nodes: [...s.nodes, node],
-        aiSessions: s.aiSessions.map((c) =>
-          c.id === activeAiSessionId
-            ? {
-                ...c,
-                messages: c.messages.map((m) =>
-                  m.id === assistantId ? { ...m, steps: [...(m.steps || []), stepLog] } : m
-                ),
-              }
-            : c
+  updateNodeData(nodeId, patch, recordHistory = false) {
+    if (recordHistory) get().pushSnapshot();
+    const activeId = get().activeWorkflowId;
+    const nextList = get().workflows.map((w) => {
+      if (w.id !== activeId) return w;
+      return {
+        ...w,
+        nodes: w.nodes.map((n) =>
+          n.id === nodeId ? { ...n, data: { ...n.data, ...patch } } : n
         ),
-      }));
+      };
+    });
+    persistAllWorkflows(nextList);
+    set({ workflows: nextList });
+  },
+
+  deleteNode(nodeId) {
+    get().pushSnapshot();
+    const activeId = get().activeWorkflowId;
+    const nextList = get().workflows.map((w) =>
+      w.id === activeId
+        ? {
+            ...w,
+            nodes: w.nodes.filter((n) => n.id !== nodeId),
+            edges: w.edges.filter((e) => e.source !== nodeId && e.target !== nodeId),
+          }
+        : w
+    );
+    persistAllWorkflows(nextList);
+    set({
+      workflows: nextList,
+      inspectedNodeId: get().inspectedNodeId === nodeId ? null : get().inspectedNodeId,
+    });
+  },
+
+  duplicateNode(nodeId) {
+    const active = get().getActiveWorkflow();
+    const src = active.nodes.find((n) => n.id === nodeId);
+    if (!src) return;
+    get().pushSnapshot();
+    const copy: WorkflowNodeDTO = {
+      ...JSON.parse(JSON.stringify(src)),
+      id: `n_${Date.now().toString(36)}`,
+      position: { x: src.position.x + 48, y: src.position.y + 48 },
+      data: {
+        ...JSON.parse(JSON.stringify(src.data)),
+        label: `${src.data.label} (نسخة)`,
+        runtimeStatus: 'idle',
+      },
+    };
+    const nextList = get().workflows.map((w) =>
+      w.id === active.id ? { ...w, nodes: [...w.nodes, copy] } : w
+    );
+    persistAllWorkflows(nextList);
+    set({ workflows: nextList });
+    get().showToast('تم تكرار العقدة', 'info');
+  },
+
+  copyNode(nodeId) {
+    const src = get().getActiveWorkflow().nodes.find((n) => n.id === nodeId);
+    if (!src) return;
+    set({ clipboardNode: JSON.parse(JSON.stringify(src)) });
+    get().showToast('تم نسخ العقدة للحافظة', 'info');
+  },
+
+  pasteNode() {
+    const clip = get().clipboardNode;
+    if (!clip) return;
+    get().pushSnapshot();
+    const active = get().getActiveWorkflow();
+    const pasted: WorkflowNodeDTO = {
+      ...JSON.parse(JSON.stringify(clip)),
+      id: `n_${Date.now().toString(36)}`,
+      position: { x: clip.position.x + 60, y: clip.position.y + 60 },
+      data: {
+        ...JSON.parse(JSON.stringify(clip.data)),
+        runtimeStatus: 'idle',
+      },
+    };
+    const nextList = get().workflows.map((w) =>
+      w.id === active.id ? { ...w, nodes: [...w.nodes, pasted] } : w
+    );
+    persistAllWorkflows(nextList);
+    set({ workflows: nextList });
+  },
+
+  deleteEdge(edgeId) {
+    get().pushSnapshot();
+    const activeId = get().activeWorkflowId;
+    const nextList = get().workflows.map((w) =>
+      w.id === activeId ? { ...w, edges: w.edges.filter((e) => e.id !== edgeId) } : w
+    );
+    persistAllWorkflows(nextList);
+    set({ workflows: nextList });
+  },
+
+  insertNodeBetweenEdge(edgeId, def) {
+    const active = get().getActiveWorkflow();
+    const edge = active.edges.find((e) => e.id === edgeId);
+    if (!edge) return;
+    const src = active.nodes.find((n) => n.id === edge.source);
+    const tgt = active.nodes.find((n) => n.id === edge.target);
+    if (!src || !tgt) return;
+
+    get().pushSnapshot();
+    const midPos = {
+      x: Math.round((src.position.x + tgt.position.x) / 2),
+      y: Math.round((src.position.y + tgt.position.y) / 2),
+    };
+    const midNode: WorkflowNodeDTO = {
+      id: `n_${Date.now().toString(36)}`,
+      type: 'automationNode',
+      position: midPos,
+      data: {
+        label: def.name,
+        nodeType: def.type,
+        params: JSON.parse(JSON.stringify(def.defaultParams)),
+        settings: { ...DEFAULT_NODE_SETTINGS },
+      },
+    };
+    const remainingEdges = active.edges.filter((e) => e.id !== edgeId);
+    const newEdges: WorkflowEdgeDTO[] = [
+      ...remainingEdges,
+      {
+        id: `e_${Date.now().toString(36)}_a`,
+        source: edge.source,
+        sourceHandle: edge.sourceHandle ?? 'out',
+        target: midNode.id,
+        targetHandle: 'in',
+        label: edge.label,
+      },
+      {
+        id: `e_${Date.now().toString(36)}_b`,
+        source: midNode.id,
+        sourceHandle: def.outputs[0]?.id ?? 'out',
+        target: edge.target,
+        targetHandle: edge.targetHandle ?? 'in',
+      },
+    ];
+    const nextList = get().workflows.map((w) =>
+      w.id === active.id
+        ? { ...w, nodes: [...w.nodes, midNode], edges: newEdges }
+        : w
+    );
+    persistAllWorkflows(nextList);
+    set({ workflows: nextList });
+    get().showToast(`تم إدراج "${def.name}" بين العقدتين`, 'success');
+  },
+
+  applyAutoLayout(direction = 'LR') {
+    const active = get().getActiveWorkflow();
+    get().pushSnapshot();
+    const laidOut = autoLayoutWorkflow(active.nodes, active.edges, direction);
+    const nextList = get().workflows.map((w) =>
+      w.id === active.id ? { ...w, nodes: laidOut } : w
+    );
+    persistAllWorkflows(nextList);
+    set({ workflows: nextList });
+    get().showToast('تم ترتيب المخطط تلقائياً', 'info');
+  },
+
+  clearRuntimeStatuses() {
+    const activeId = get().activeWorkflowId;
+    const nextList = get().workflows.map((w) =>
+      w.id === activeId
+        ? {
+            ...w,
+            nodes: w.nodes.map((n) => ({
+              ...n,
+              data: {
+                ...n.data,
+                runtimeStatus: 'idle' as NodeExecutionStatus,
+                runtimeDurationMs: undefined,
+                runtimeError: null,
+                runtimeItems: undefined,
+              },
+            })),
+            edges: w.edges.map((e) => ({
+              ...e,
+              data: { ...e.data, status: 'idle' as NodeExecutionStatus, itemCount: undefined },
+            })),
+          }
+        : w
+    );
+    set({ workflows: nextList, focusedStepNodeId: null });
+  },
+
+  async toggleExtensionInstall(extensionId) {
+    const { extensions, mcpServers, hostBridge } = get();
+    const target = extensions.find((e) => e.id === extensionId);
+    if (!target) return;
+    const nextInstalled = !target.installed;
+    await hostBridge.onToggleExtension?.(extensionId, nextInstalled);
+    const nextExtensions = extensions.map((e) =>
+      e.id === extensionId ? { ...e, installed: nextInstalled } : e
+    );
+    set({
+      extensions: nextExtensions,
+      catalog: buildUnifiedNodeCatalog(nextExtensions, mcpServers, get().customNodeDefs),
+    });
+    get().showToast(
+      nextInstalled
+        ? `تم تثبيت إضافة "${target.name}" وإضافتها للمكتبة`
+        : `تم إلغاء تثبيت "${target.name}"`,
+      nextInstalled ? 'success' : 'info'
+    );
+  },
+
+  async toggleMcpServerConnection(serverId) {
+    const { extensions, mcpServers, hostBridge, customNodeDefs } = get();
+    const target = mcpServers.find((s) => s.id === serverId);
+    if (!target) return;
+    const nextConnected = !target.connected;
+    await hostBridge.onToggleMcpServer?.(serverId, nextConnected);
+    const nextMcp = mcpServers.map((s) =>
+      s.id === serverId ? { ...s, connected: nextConnected } : s
+    );
+    set({
+      mcpServers: nextMcp,
+      catalog: buildUnifiedNodeCatalog(extensions, nextMcp, customNodeDefs),
+    });
+    get().showToast(
+      nextConnected
+        ? `تم ربط خادم MCP "${target.name}"`
+        : `تم فصل خادم MCP "${target.name}"`,
+      nextConnected ? 'success' : 'info'
+    );
+  },
+
+  addCustomNodeDef(def) {
+    const nextCustom = [def, ...get().customNodeDefs.filter((n) => n.type !== def.type)];
+    saveCustomNodes(nextCustom);
+    set({
+      customNodeDefs: nextCustom,
+      catalog: buildUnifiedNodeCatalog(get().extensions, get().mcpServers, nextCustom),
+    });
+    get().showToast(`تم تسجيل العقدة المخصصة "${def.name}"`, 'success');
+  },
+
+  deleteCustomNodeDef(type) {
+    const nextCustom = get().customNodeDefs.filter((n) => n.type !== type);
+    saveCustomNodes(nextCustom);
+    set({
+      customNodeDefs: nextCustom,
+      catalog: buildUnifiedNodeCatalog(get().extensions, get().mcpServers, nextCustom),
+    });
+    get().showToast('تمت إزالة العقدة المخصصة', 'info');
+  },
+
+  addCustomMcpServer(server) {
+    const existingCustom = loadCustomMcpServers().filter((s) => s.id !== server.id);
+    const nextCustomMcp = [server, ...existingCustom];
+    saveCustomMcpServers(nextCustomMcp);
+    const nextMcp = [server, ...get().mcpServers.filter((s) => s.id !== server.id)];
+    set({
+      mcpServers: nextMcp,
+      catalog: buildUnifiedNodeCatalog(get().extensions, nextMcp, get().customNodeDefs),
+    });
+    get().showToast(`تمت إضافة خادم MCP "${server.name}"`, 'success');
+  },
+
+  async runWorkflow(trigger = 'manual') {
+    if (get().isExecuting) return;
+    const active = get().getActiveWorkflow();
+    if (active.nodes.filter((n) => n.type !== 'stickyNote').length === 0) {
+      get().showToast('أضف عقدة واحدة على الأقل قبل التشغيل', 'error');
+      return;
     }
 
-    for (const edge of result.edgesToAdd) {
-      await new Promise((r) => setTimeout(r, 140));
-      set((s) => ({ edges: [...s.edges, edge] }));
-    }
+    get().clearRuntimeStatuses();
+    const runStubId = `run_${Date.now().toString(36)}`;
+    const liveRun: ExecutionRunRecord = {
+      id: runStubId,
+      workflowId: active.id,
+      workflowName: active.name,
+      trigger,
+      status: 'running',
+      startedAt: new Date().toISOString(),
+      totalDurationMs: 0,
+      steps: [],
+    };
 
-    get().autoLayout();
-    set((s) => ({
-      isAiBuilding: false,
-      aiSessions: s.aiSessions.map((c) =>
-        c.id === activeAiSessionId
-          ? {
-              ...c,
-              messages: c.messages.map((m) =>
-                m.id === assistantId
-                  ? { ...m, content: result.summary, builtNodesCount: result.nodesToAdd.length }
-                  : m
-              ),
-            }
-          : c
+    set({
+      isExecuting: true,
+      abortRequested: false,
+      isExecutionConsoleOpen: true,
+      activeRunId: runStubId,
+      executionHistory: [liveRun, ...get().executionHistory].slice(0, 20),
+    });
+
+    const finalRun = await runDagSimulation({
+      workflowId: active.id,
+      workflowName: active.name,
+      trigger,
+      nodes: active.nodes,
+      edges: active.edges,
+      catalog: get().catalog,
+      executeNodeBackend: get().hostBridge.executeNodeBackend,
+      stepDelayMs: 420,
+      callbacks: {
+        shouldAbort: () => get().abortRequested,
+        onNodeStart(nodeId) {
+          get().updateNodeData(nodeId, { runtimeStatus: 'running' });
+          set({ focusedStepNodeId: nodeId });
+        },
+        onNodeFinish(nodeId, status, output, durationMs, items, error) {
+          get().updateNodeData(nodeId, {
+            runtimeStatus: status,
+            runtimeOutput: output,
+            runtimeDurationMs: durationMs,
+            runtimeItems: items,
+            runtimeError: error ?? null,
+          });
+        },
+        onEdgeActivate(edgeId, status, itemCount) {
+          const curId = get().activeWorkflowId;
+          set({
+            workflows: get().workflows.map((w) =>
+              w.id === curId
+                ? {
+                    ...w,
+                    edges: w.edges.map((e) =>
+                      e.id === edgeId
+                        ? { ...e, data: { ...e.data, status, itemCount } }
+                        : e
+                    ),
+                  }
+                : w
+            ),
+          });
+        },
+        onStepLogged(step: ExecutionStepLog) {
+          set({
+            executionHistory: get().executionHistory.map((r) =>
+              r.id === runStubId
+                ? {
+                    ...r,
+                    steps: [...r.steps, step],
+                    totalDurationMs: r.totalDurationMs + step.durationMs,
+                  }
+                : r
+            ),
+          });
+        },
+      },
+    });
+
+    set({
+      isExecuting: false,
+      abortRequested: false,
+      executionHistory: get().executionHistory.map((r) =>
+        r.id === runStubId ? { ...finalRun, id: runStubId } : r
       ),
-    }));
-    get().persistWorkspace();
+    });
+
+    get().showToast(
+      finalRun.status === 'success'
+        ? `اكتمل التشغيل بنجاح (${finalRun.totalDurationMs}ms)`
+        : finalRun.status === 'cancelled'
+        ? 'تم إيقاف التشغيل'
+        : 'انتهى التشغيل بوجود أخطاء',
+      finalRun.status === 'success' ? 'success' : finalRun.status === 'cancelled' ? 'info' : 'error'
+    );
+  },
+
+  stopWorkflow() {
+    set({ abortRequested: true });
+  },
+
+  async testSingleNode(nodeId) {
+    const active = get().getActiveWorkflow();
+    const node = active.nodes.find((n) => n.id === nodeId);
+    if (!node) return;
+    get().updateNodeData(nodeId, { runtimeStatus: 'running' });
+
+    const incoming = active.edges.filter((e) => e.target === nodeId);
+    let inputJson: Record<string, unknown> = {};
+    for (const edge of incoming) {
+      const parent = active.nodes.find((n) => n.id === edge.source);
+      if (parent?.data.runtimeOutput) {
+        inputJson = { ...inputJson, ...parent.data.runtimeOutput };
+      }
+    }
+
+    const def = getNodeDefinition(node.data.nodeType, get().catalog);
+    const { simulateNodeExecution } = await import('../engine/dagRunner');
+    await new Promise((r) => setTimeout(r, 260));
+    const labels: Record<string, Record<string, unknown>> = {};
+    active.nodes.forEach((n) => {
+      if (n.data.runtimeOutput) labels[n.data.label] = n.data.runtimeOutput;
+    });
+    const sim = simulateNodeExecution(node, def, inputJson, labels);
+    get().updateNodeData(nodeId, {
+      runtimeStatus: sim.status,
+      runtimeOutput: sim.output,
+      runtimeDurationMs: sim.durationMs,
+      runtimeItems: sim.items,
+      runtimeError: null,
+    });
+    get().showToast(`تم اختبار "${node.data.label}" (${sim.durationMs}ms)`, 'success');
+  },
+
+  async replayRun(runId) {
+    const run = get().executionHistory.find((r) => r.id === runId);
+    if (!run || get().isReplaying || get().isExecuting) return;
+    set({ isReplaying: true, activeRunId: runId });
+    get().clearRuntimeStatuses();
+
+    for (const step of run.steps) {
+      if (!get().isReplaying) break;
+      get().focusNodeOnCanvas(step.nodeId);
+      set({ focusedStepNodeId: step.nodeId });
+      get().updateNodeData(step.nodeId, { runtimeStatus: 'running' });
+      await new Promise((r) => setTimeout(r, 380));
+      get().updateNodeData(step.nodeId, {
+        runtimeStatus: step.status,
+        runtimeOutput: step.outputPreview ?? null,
+        runtimeDurationMs: step.durationMs,
+        runtimeItems: step.outputItems,
+      });
+    }
+    set({ isReplaying: false });
+    get().showToast('انتهت إعادة عرض التشغيل', 'info');
+  },
+
+  selectRunRecord(runId) {
+    set({ activeRunId: runId });
+  },
+
+  focusNodeOnCanvas(nodeId) {
+    set({ pendingFocusNodeId: nodeId, focusedStepNodeId: nodeId });
+  },
+
+  clearPendingFocusNode() {
+    set({ pendingFocusNodeId: null });
+  },
+
+  setUiFlag(key, value) {
+    if (key === 'isCopilotOpen' && value) {
+      const next = { isCopilotOpen: true, copilotCollapsed: false };
+      set(next);
+      const s = get();
+      saveStudioPrefs({
+        themeMode: s.themeMode,
+        copilotDock: s.copilotDock,
+        copilotWidth: s.copilotWidth,
+        copilotCollapsed: false,
+        layoutDirection: s.layoutDirection,
+      });
+      return;
+    }
+    set({ [key]: value } as Partial<AutomationState>);
+  },
+
+  setThemeMode(mode) {
+    set({ themeMode: mode });
+    const s = get();
+    saveStudioPrefs({
+      themeMode: mode,
+      copilotDock: s.copilotDock,
+      copilotWidth: s.copilotWidth,
+      copilotCollapsed: s.copilotCollapsed,
+      layoutDirection: s.layoutDirection,
+    });
+  },
+
+  setCopilotDock(dock) {
+    set({ copilotDock: dock, copilotCollapsed: false, isCopilotOpen: true });
+    const s = get();
+    saveStudioPrefs({
+      themeMode: s.themeMode,
+      copilotDock: dock,
+      copilotWidth: s.copilotWidth,
+      copilotCollapsed: false,
+      layoutDirection: s.layoutDirection,
+    });
+  },
+
+  setCopilotWidth(width) {
+    const clamped = Math.min(620, Math.max(300, Math.round(width)));
+    set({ copilotWidth: clamped });
+    const s = get();
+    saveStudioPrefs({
+      themeMode: s.themeMode,
+      copilotDock: s.copilotDock,
+      copilotWidth: clamped,
+      copilotCollapsed: s.copilotCollapsed,
+      layoutDirection: s.layoutDirection,
+    });
+  },
+
+  setCopilotCollapsed(collapsed) {
+    set({ copilotCollapsed: collapsed, isCopilotOpen: true });
+    const s = get();
+    saveStudioPrefs({
+      themeMode: s.themeMode,
+      copilotDock: s.copilotDock,
+      copilotWidth: s.copilotWidth,
+      copilotCollapsed: collapsed,
+      layoutDirection: s.layoutDirection,
+    });
+  },
+
+  setLayoutDirection(dir) {
+    set({ layoutDirection: dir });
+    const s = get();
+    saveStudioPrefs({
+      themeMode: s.themeMode,
+      copilotDock: s.copilotDock,
+      copilotWidth: s.copilotWidth,
+      copilotCollapsed: s.copilotCollapsed,
+      layoutDirection: dir,
+    });
+  },
+
+  setConfirmDeleteWorkflowId(id) {
+    set({ confirmDeleteWorkflowId: id });
+  },
+
+  setConfirmDeleteFolderId(id) {
+    set({ confirmDeleteFolderId: id });
+  },
+
+  setInspectedNodeId(nodeId) {
+    set({ inspectedNodeId: nodeId });
+  },
+
+  showToast(message, tone = 'info') {
+    if (toastTimer) clearTimeout(toastTimer);
+    const id = String(Date.now());
+    set({ toast: { id, message, tone } });
+    toastTimer = setTimeout(() => {
+      if (get().toast?.id === id) set({ toast: null });
+    }, 3200);
+  },
+
+  dismissToast() {
+    if (toastTimer) clearTimeout(toastTimer);
+    set({ toast: null });
   },
 }));

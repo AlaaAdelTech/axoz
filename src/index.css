@@ -1,0 +1,401 @@
+@import "tailwindcss";
+@import "@xyflow/react/dist/style.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * ============================================================================
+ * OpenClaw Automation Studio — Host-Adaptive Theme Token Architecture
+ * ============================================================================
+ * Default theme (`openclaw`) literally matches the canonical OpenClaw Control
+ * CSS tokens from `openclaw-automation.css`:
+ *   canvas #1f1f1f | panel #252525 | elevated #2c2c2c | hover #323232
+ *   subtle #2f2f2f | strong #404040 | text #ececec | accent #14866d / #2dd4bf
+ *
+ * Additional pro themes (`obsidian`, `slate`, `midnight`, `nord`, `light`)
+ * override the exact same CSS custom properties cleanly under `.oc-auto-root`.
+ */
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: "IBM Plex Sans Arabic", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  }
+}
+
+/* DEFAULT THEME: Literal OpenClaw Control Identity */
+.oc-auto-root,
+.oc-auto-root[data-oc-theme="openclaw"] {
+  --oc-bg-canvas: #1f1f1f;
+  --oc-bg-panel: #252525;
+  --oc-bg-elevated: #2c2c2c;
+  --oc-bg-hover: #323232;
+  --oc-bg-input: #1b1b1b;
+  --oc-border-subtle: #2f2f2f;
+  --oc-border-strong: #404040;
+  --oc-text-primary: #ececec;
+  --oc-text-secondary: #a8a8a8;
+  --oc-text-muted: #8a8a8a;
+  --oc-dot-grid: #2e2e2e;
+  --oc-accent: #14866d;
+  --oc-accent-hover: #179b7e;
+  --oc-accent-bright: #2dd4bf;
+  --oc-accent-soft: #1a3b34;
+  --oc-accent-border: rgba(45, 212, 191, 0.34);
+  --oc-send-bg: #14866d;
+  --oc-send-fg: #ffffff;
+  --oc-minimap-mask: rgba(18, 18, 18, 0.72);
+  --oc-shadow-lg: 0 18px 46px rgba(0, 0, 0, 0.56);
+  --oc-shadow-md: 0 10px 26px rgba(0, 0, 0, 0.42);
+}
+
+/* Theme 2: Obsidian Carbon (matches Agent Builder screenshot) */
+.oc-auto-root[data-oc-theme="obsidian"] {
+  --oc-bg-canvas: #0f1012;
+  --oc-bg-panel: #141517;
+  --oc-bg-elevated: #1c1e21;
+  --oc-bg-hover: #25272b;
+  --oc-bg-input: #1a1b1e;
+  --oc-border-subtle: #24262a;
+  --oc-border-strong: #32353b;
+  --oc-text-primary: #eceef1;
+  --oc-text-secondary: #a1a6b0;
+  --oc-text-muted: #848994;
+  --oc-dot-grid: #222429;
+  --oc-accent: #14866d;
+  --oc-accent-hover: #179b7e;
+  --oc-accent-bright: #2dd4bf;
+  --oc-accent-soft: rgba(20, 134, 109, 0.16);
+  --oc-accent-border: rgba(45, 212, 191, 0.3);
+  --oc-send-bg: #d4d7dc;
+  --oc-send-fg: #141517;
+  --oc-minimap-mask: rgba(10, 11, 13, 0.74);
+  --oc-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.62);
+  --oc-shadow-md: 0 10px 28px rgba(0, 0, 0, 0.46);
+}
+
+/* Theme 3: OpenClaw Teal Slate */
+.oc-auto-root[data-oc-theme="slate"] {
+  --oc-bg-canvas: #141920;
+  --oc-bg-panel: #1b222c;
+  --oc-bg-elevated: #232c39;
+  --oc-bg-hover: #2c3747;
+  --oc-bg-input: #11161d;
+  --oc-border-subtle: #263140;
+  --oc-border-strong: #354458;
+  --oc-text-primary: #eef2f6;
+  --oc-text-secondary: #9fb0c3;
+  --oc-text-muted: #6c7f94;
+  --oc-dot-grid: #263242;
+  --oc-accent: #0d9488;
+  --oc-accent-hover: #0f766e;
+  --oc-accent-bright: #5eead4;
+  --oc-accent-soft: rgba(13, 148, 136, 0.18);
+  --oc-accent-border: rgba(94, 234, 212, 0.34);
+  --oc-send-bg: #2dd4bf;
+  --oc-send-fg: #0b1416;
+  --oc-minimap-mask: rgba(12, 18, 26, 0.72);
+  --oc-shadow-lg: 0 20px 46px rgba(0, 0, 0, 0.54);
+  --oc-shadow-md: 0 10px 26px rgba(0, 0, 0, 0.38);
+}
+
+/* Theme 4: Midnight Cobalt */
+.oc-auto-root[data-oc-theme="midnight"] {
+  --oc-bg-canvas: #0b1020;
+  --oc-bg-panel: #10172b;
+  --oc-bg-elevated: #17213d;
+  --oc-bg-hover: #202d52;
+  --oc-bg-input: #080d1a;
+  --oc-border-subtle: #1e2a4a;
+  --oc-border-strong: #2d3e68;
+  --oc-text-primary: #e8eefc;
+  --oc-text-secondary: #93a7d1;
+  --oc-text-muted: #60739c;
+  --oc-dot-grid: #1e2b4d;
+  --oc-accent: #2563eb;
+  --oc-accent-hover: #1d4ed8;
+  --oc-accent-bright: #38bdf8;
+  --oc-accent-soft: rgba(37, 99, 235, 0.18);
+  --oc-accent-border: rgba(56, 189, 248, 0.34);
+  --oc-send-bg: #38bdf8;
+  --oc-send-fg: #081226;
+  --oc-minimap-mask: rgba(6, 10, 22, 0.75);
+  --oc-shadow-lg: 0 20px 50px rgba(2, 6, 23, 0.7);
+  --oc-shadow-md: 0 10px 28px rgba(2, 6, 23, 0.5);
+}
+
+/* Theme 5: Nord Arctic */
+.oc-auto-root[data-oc-theme="nord"] {
+  --oc-bg-canvas: #242933;
+  --oc-bg-panel: #2e3440;
+  --oc-bg-elevated: #3b4252;
+  --oc-bg-hover: #434c5e;
+  --oc-bg-input: #222731;
+  --oc-border-subtle: #3b4252;
+  --oc-border-strong: #4c566a;
+  --oc-text-primary: #eceff4;
+  --oc-text-secondary: #c0cadb;
+  --oc-text-muted: #7f8b9f;
+  --oc-dot-grid: #373f4e;
+  --oc-accent: #5e81ac;
+  --oc-accent-hover: #6c91be;
+  --oc-accent-bright: #88c0d0;
+  --oc-accent-soft: rgba(136, 192, 208, 0.16);
+  --oc-accent-border: rgba(136, 192, 208, 0.38);
+  --oc-send-bg: #88c0d0;
+  --oc-send-fg: #1d222b;
+  --oc-minimap-mask: rgba(24, 28, 36, 0.68);
+  --oc-shadow-lg: 0 18px 42px rgba(15, 19, 26, 0.52);
+  --oc-shadow-md: 0 10px 24px rgba(15, 19, 26, 0.38);
+}
+
+/* Theme 6: Crisp Light */
+.oc-auto-root[data-oc-theme="light"] {
+  --oc-bg-canvas: #f4f5f7;
+  --oc-bg-panel: #ffffff;
+  --oc-bg-elevated: #f1f3f5;
+  --oc-bg-hover: #e5e7eb;
+  --oc-bg-input: #f8f9fa;
+  --oc-border-subtle: #e2e5ea;
+  --oc-border-strong: #cbd2dc;
+  --oc-text-primary: #14161a;
+  --oc-text-secondary: #4b5563;
+  --oc-text-muted: #6b7280;
+  --oc-dot-grid: #d5dbe3;
+  --oc-accent: #0f766e;
+  --oc-accent-hover: #0d9488;
+  --oc-accent-bright: #0f766e;
+  --oc-accent-soft: rgba(15, 118, 110, 0.1);
+  --oc-accent-border: rgba(15, 118, 110, 0.35);
+  --oc-send-bg: #14161a;
+  --oc-send-fg: #ffffff;
+  --oc-minimap-mask: rgba(241, 243, 245, 0.65);
+  --oc-shadow-lg: 0 20px 44px rgba(15, 23, 42, 0.14);
+  --oc-shadow-md: 0 10px 24px rgba(15, 23, 42, 0.08);
+}
+
+.oc-auto-root {
+  font-family: "IBM Plex Sans Arabic", "Plus Jakarta Sans", system-ui, sans-serif;
+  background-color: var(--oc-bg-canvas);
+  color: var(--oc-text-primary);
+  transition: background-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    color 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.oc-auto-root .font-mono,
+.oc-auto-root code,
+.oc-auto-root pre,
+.oc-auto-root .oc-code {
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.oc-auto-root .tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Scrollbars scoped inside studio */
+.oc-auto-root ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.oc-auto-root ::-webkit-scrollbar-track {
+  background: transparent;
+}
+.oc-auto-root ::-webkit-scrollbar-thumb {
+  background: var(--oc-border-strong);
+  border-radius: 3px;
+}
+.oc-auto-root ::-webkit-scrollbar-thumb:hover {
+  background: var(--oc-text-muted);
+}
+
+/* React Flow Overrides */
+.oc-auto-root .react-flow__background {
+  background-color: var(--oc-bg-canvas);
+  transition: background-color 220ms ease;
+}
+
+.oc-auto-root .react-flow__attribution {
+  display: none;
+}
+
+.oc-auto-root .react-flow__edge-path {
+  stroke-linecap: round;
+  transition: stroke 180ms ease, stroke-width 180ms ease;
+}
+
+.oc-auto-root .react-flow__handle {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--oc-bg-panel);
+  background: var(--oc-text-muted);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 150ms ease;
+}
+
+.oc-auto-root .react-flow__handle:hover {
+  transform: scale(1.38);
+  background: var(--oc-accent-bright);
+}
+
+.oc-auto-root .react-flow__selection {
+  background: var(--oc-accent-soft);
+  border: 1px solid var(--oc-accent-border);
+}
+
+.oc-auto-root .react-flow__node:focus-visible {
+  outline: none;
+}
+
+.oc-auto-root .react-flow__edgelabel-renderer {
+  pointer-events: none;
+}
+
+/* Enterprise Motion System (Compositor-only GPU properties) */
+@keyframes ocEdgeFlow {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes ocNodeRunningGlow {
+  0%, 100% {
+    box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.25), 0 8px 26px rgba(45, 212, 191, 0.14);
+  }
+  50% {
+    box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.45), 0 10px 32px rgba(45, 212, 191, 0.26);
+  }
+}
+
+@keyframes ocDeckFloatIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ocSuccessPop {
+  0% {
+    transform: scale(0.98);
+  }
+  55% {
+    transform: scale(1.015);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.oc-auto-root .oc-edge-running {
+  stroke-dasharray: 6 6;
+  animation: ocEdgeFlow 0.65s linear infinite;
+}
+
+.oc-auto-root .oc-node-running {
+  animation: ocNodeRunningGlow 1.35s ease-in-out infinite;
+}
+
+.oc-auto-root .oc-node-success-pop {
+  animation: ocSuccessPop 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.oc-auto-root .oc-animate-in {
+  animation: ocDeckFloatIn 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Google AI Studio-inspired Idle/Frozen composer softening */
+.oc-auto-root .oc-composer-idle {
+  opacity: 0.86;
+  transform: translateY(1px);
+  transition: opacity 280ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 280ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 200ms ease,
+    box-shadow 220ms ease;
+}
+
+.oc-auto-root .oc-composer-active {
+  opacity: 1;
+  transform: translateY(0);
+  border-color: var(--oc-border-strong);
+  box-shadow: var(--oc-shadow-md);
+  transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 180ms ease,
+    box-shadow 220ms ease;
+}
+
+/* Smooth Drag Resize handle */
+.oc-auto-root .oc-resize-handle {
+  width: 6px;
+  cursor: col-resize;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 30;
+  transition: background-color 150ms ease;
+}
+.oc-auto-root .oc-resize-handle:hover,
+.oc-auto-root .oc-resize-handle[data-dragging="true"] {
+  background-color: var(--oc-accent-border);
+}
+
+/* Pro MiniMap radar container inside Bottom-Right Deck */
+.oc-auto-root .oc-deck-minimap {
+  position: relative !important;
+  inset: auto !important;
+  margin: 0 !important;
+  background-color: var(--oc-bg-input) !important;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 16px 16px;
+  border: 1px solid var(--oc-border-subtle) !important;
+  border-radius: 10px !important;
+  overflow: hidden;
+  width: 100% !important;
+  height: 132px !important;
+  transition: opacity 200ms ease, border-color 180ms ease;
+}
+
+.oc-auto-root[data-oc-theme="light"] .oc-deck-minimap {
+  background-image:
+    linear-gradient(to right, rgba(15, 23, 42, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.045) 1px, transparent 1px);
+}
+
+.oc-auto-root .oc-deck-minimap:hover {
+  border-color: var(--oc-accent-border) !important;
+}
+
+.oc-auto-root .oc-deck-minimap svg {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+}
+
+.oc-auto-root .oc-deck-minimap .react-flow__minimap-mask {
+  stroke: var(--oc-accent-bright);
+  stroke-width: 1.5px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oc-auto-root .oc-edge-running,
+  .oc-auto-root .oc-node-running,
+  .oc-auto-root .oc-node-success-pop,
+  .oc-auto-root .oc-animate-in {
+    animation: none !important;
+  }
+}

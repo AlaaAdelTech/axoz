@@ -1,117 +1,273 @@
-import { Handle, Position, useEdges, type NodeProps } from '@xyflow/react';
-import * as Icons from 'lucide-react';
-import React from 'react';
+import React, { useMemo } from 'react';
+import { Handle, Position, type NodeProps } from '@xyflow/react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Copy,
+  Loader2,
+  PauseCircle,
+  Play,
+  Plus,
+  Power,
+  Settings2,
+  Trash2,
+} from 'lucide-react';
+import type { AutomationNodeData } from '../../types/automation';
 import { useAutomationStore } from '../../store/useAutomationStore';
-import type { WorkflowNodeData } from '../../types/workflow';
+import { getNodeDefinition } from '../../registry/nodeRegistry';
+import { NodeIcon } from '../common/NodeIcon';
 
-export const AutomationNode: React.FC<NodeProps> = ({ id, data, selected }) => {
-  const nodeData = data as WorkflowNodeData;
-  const edges = useEdges();
-  const {
-    catalog,
-    openInspector,
-    duplicateNode,
-    deleteNode,
-    executeSingleNode,
-    openQuickConnect,
-  } = useAutomationStore();
+interface AutomationNodeComponentProps extends NodeProps {
+  data: AutomationNodeData;
+}
 
-  const def = catalog.find((c) => c.type === nodeData.nodeType);
-  const IconComponent =
-    (Icons[nodeData.iconName as keyof typeof Icons] as React.ComponentType<{ size?: number }>) ||
-    Icons.Box;
+export const AutomationNode: React.FC<AutomationNodeComponentProps> = ({
+  id,
+  data,
+  selected,
+}) => {
+  const catalog = useAutomationStore((s) => s.catalog);
+  const setInspectedNodeId = useAutomationStore((s) => s.setInspectedNodeId);
+  const duplicateNode = useAutomationStore((s) => s.duplicateNode);
+  const deleteNode = useAutomationStore((s) => s.deleteNode);
+  const updateNodeData = useAutomationStore((s) => s.updateNodeData);
+  const testSingleNode = useAutomationStore((s) => s.testSingleNode);
+  const addNodeFromDef = useAutomationStore((s) => s.addNodeFromDef);
+  const focusedStepNodeId = useAutomationStore((s) => s.focusedStepNodeId);
 
-  const exec = nodeData.execState;
-  const statusClass = exec?.status && exec.status !== 'idle' ? exec.status : '';
-  const baseOutputs = def?.outputs || [{ id: 'main' }];
-  const outputs =
-    nodeData.settings?.onError === 'continueErrorOutput'
-      ? [...baseOutputs, { id: 'error', label: 'error', color: '#ef4444' }]
-      : baseOutputs;
+  const def = useMemo(
+    () => getNodeDefinition(data.nodeType, catalog),
+    [data.nodeType, catalog]
+  );
+
+  const outputs = def?.outputs ?? [{ id: 'out', label: 'Out' }];
+  const hasInput = (def?.inputs ?? 1) > 0;
+  const accentColor = def?.accentColor ?? '#14866d';
+  const status = data.runtimeStatus ?? 'idle';
+  const isFocused = focusedStepNodeId === id;
+
+  const statusBorderClass =
+    status === 'running'
+      ? 'border-[var(--oc-accent-bright)] oc-node-running'
+      : status === 'error'
+      ? 'border-[#dc2626]'
+      : status === 'success'
+      ? 'border-[#16a34a]/75 oc-node-success-pop'
+      : selected || isFocused
+      ? 'border-[var(--oc-accent-bright)] shadow-[0_0_0_2px_var(--oc-accent-soft)]'
+      : 'border-[var(--oc-border-strong)] hover:border-[var(--oc-text-muted)]';
+
+  const handleQuickAppend = (sourceHandle: string) => {
+    const httpDef = catalog.find((c) => c.type === 'httpRequest') ?? catalog[0];
+    if (!httpDef) return;
+    const activeNodes = useAutomationStore.getState().getActiveWorkflow().nodes;
+    const current = activeNodes.find((n) => n.id === id);
+    const nextX = (current?.position.x ?? 100) + 320;
+    const nextY = (current?.position.y ?? 140) + (sourceHandle === 'false' ? 95 : 0);
+    const created = addNodeFromDef(httpDef, { x: nextX, y: nextY }, { sourceId: id, sourceHandle });
+    setInspectedNodeId(created.id);
+  };
 
   return (
     <div
-      className={`oc-node-card ${selected ? 'selected' : ''} ${statusClass} ${nodeData.disabled ? 'disabled' : ''}`}
-      onDoubleClick={() => openInspector(id)}
+      dir="ltr"
+      className={`group relative w-[252px] rounded-xl border bg-[var(--oc-bg-panel)] transition-[border-color,box-shadow,background-color] duration-150 ${statusBorderClass} ${
+        data.disabled ? 'opacity-50' : ''
+      }`}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        setInspectedNodeId(id);
+      }}
     >
-      <div className="oc-node-bar" style={{ background: nodeData.color }} />
-
-      {/* n8n-style Floating Quick Actions */}
-      <div className="oc-node-quick nodrag">
-        <button className="oc-btn oc-btn-ghost" style={{ padding: '2px 5px' }} title="Test Step" onClick={() => executeSingleNode(id)}>
-          <Icons.Play size={11} color="#2dd4bf" />
+      {/* Quick hover action bar */}
+      <div className="pointer-events-none absolute -top-9 right-1 z-20 flex items-center gap-0.5 rounded-lg border border-[var(--oc-border-strong)] bg-[var(--oc-bg-elevated)] p-0.5 opacity-0 shadow-[var(--oc-shadow-md)] transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100">
+        <button
+          type="button"
+          aria-label={`تشغيل الخطوة ${data.label}`}
+          title="اختبار هذه الخطوة"
+          onClick={(e) => {
+            e.stopPropagation();
+            testSingleNode(id);
+          }}
+          className="rounded p-1.5 text-[var(--oc-text-secondary)] hover:bg-[var(--oc-bg-hover)] hover:text-[var(--oc-accent-bright)]"
+        >
+          <Play size={12} />
         </button>
-        <button className="oc-btn oc-btn-ghost" style={{ padding: '2px 5px' }} title="Inspect" onClick={() => openInspector(id)}>
-          <Icons.SlidersHorizontal size={11} />
+        <button
+          type="button"
+          aria-label={`إعدادات ${data.label}`}
+          title="فتح الإعدادات"
+          onClick={(e) => {
+            e.stopPropagation();
+            setInspectedNodeId(id);
+          }}
+          className="rounded p-1.5 text-[var(--oc-text-secondary)] hover:bg-[var(--oc-bg-hover)] hover:text-[var(--oc-text-primary)]"
+        >
+          <Settings2 size={12} />
         </button>
-        <button className="oc-btn oc-btn-ghost" style={{ padding: '2px 5px' }} title="Duplicate" onClick={() => duplicateNode(id)}>
-          <Icons.Copy size={11} />
+        <button
+          type="button"
+          aria-label={`تكرار ${data.label}`}
+          title="تكرار العقدة"
+          onClick={(e) => {
+            e.stopPropagation();
+            duplicateNode(id);
+          }}
+          className="rounded p-1.5 text-[var(--oc-text-secondary)] hover:bg-[var(--oc-bg-hover)] hover:text-[var(--oc-text-primary)]"
+        >
+          <Copy size={12} />
         </button>
-        <button className="oc-btn oc-btn-ghost" style={{ padding: '2px 5px', color: '#ef4444' }} title="Delete" onClick={() => deleteNode(id)}>
-          <Icons.Trash2 size={11} />
+        <button
+          type="button"
+          aria-label={data.disabled ? `تفعيل ${data.label}` : `تعطيل ${data.label}`}
+          title={data.disabled ? 'تفعيل' : 'تعطيل'}
+          onClick={(e) => {
+            e.stopPropagation();
+            updateNodeData(id, { disabled: !data.disabled }, true);
+          }}
+          className="rounded p-1.5 text-[var(--oc-text-secondary)] hover:bg-[var(--oc-bg-hover)] hover:text-[#d97706]"
+        >
+          <Power size={12} />
+        </button>
+        <button
+          type="button"
+          aria-label={`حذف ${data.label}`}
+          title="حذف العقدة"
+          onClick={(e) => {
+            e.stopPropagation();
+            deleteNode(id);
+          }}
+          className="rounded p-1.5 text-[var(--oc-text-secondary)] hover:bg-[#dc2626]/15 hover:text-[#dc2626]"
+        >
+          <Trash2 size={12} />
         </button>
       </div>
 
-      {/* Input Port */}
-      {(def?.inputs ?? 1) > 0 && (
-        <Handle type="target" position={Position.Left} style={{ width: 11, height: 11, background: '#2c2c2c', border: '2px solid #777' }} />
+      {/* Input Handle */}
+      {hasInput && (
+        <Handle
+          type="target"
+          position={Position.Left}
+          id="in"
+          className="!-left-[5px]"
+        />
       )}
 
-      <div className="oc-node-main">
-        <div className="oc-node-icon" style={{ background: `${nodeData.color}22`, color: nodeData.color }}>
-          <IconComponent size={18} />
+      {/* Main Card Body */}
+      <div className="flex items-center gap-3 px-3.5 py-3">
+        <div
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/10 text-white"
+          style={{ backgroundColor: accentColor }}
+        >
+          <NodeIcon name={def?.icon} size={17} />
         </div>
-        <div style={{ flex: 1, overflow: 'hidden' }}>
-          <div className="oc-node-title">{nodeData.label}</div>
-          <div className="oc-node-sub">{nodeData.subtitle}</div>
+        <div className="min-w-0 flex-1 text-left">
+          <div
+            className="truncate text-[13px] font-semibold leading-tight text-[var(--oc-text-primary)]"
+            dir="auto"
+          >
+            {data.label.split(/([≥≤<>]=?\s*[\d,.]+)/g).map((part, i) =>
+              /^[≥≤<>]=?\s*[\d,.]+$/.test(part) ? (
+                <bdi key={i} dir="ltr" className="inline-block">
+                  {part}
+                </bdi>
+              ) : (
+                <React.Fragment key={i}>{part}</React.Fragment>
+              )
+            )}
+          </div>
+          <div className="mt-0.5 truncate text-[11px] text-[var(--oc-text-secondary)]">
+            {def?.name ?? data.nodeType}
+            {data.disabled ? ' · معطلة' : ''}
+          </div>
         </div>
-        {nodeData.pinnedData && <Icons.Pin size={13} color="#f59e0b" />}
       </div>
 
-      <div className="oc-node-footer">
-        <span style={{ textTransform: 'uppercase' }}>{nodeData.category}</span>
-        <span>
-          {exec?.status === 'running' && <span style={{ color: '#2dd4bf' }}>Running...</span>}
-          {exec?.status === 'success' && (
-            <span style={{ color: '#10b981' }}>
-              ✓ {exec.itemCount ?? 1} item • {exec.durationMs}ms
+      {/* Footer Metadata (Zero-pill inline typography) */}
+      <div className="flex items-center justify-between border-t border-[var(--oc-border-subtle)] px-3.5 py-1.5 text-[10.5px] text-[var(--oc-text-muted)]">
+        <div className="flex items-center gap-1.5 truncate">
+          {status === 'running' && (
+            <span className="inline-flex items-center gap-1 font-medium text-[var(--oc-accent-bright)]">
+              <Loader2 size={11} className="animate-spin" />
+              جارٍ التنفيذ
             </span>
           )}
-          {exec?.status === 'error' && <span style={{ color: '#ef4444' }}>✕ Error</span>}
-        </span>
+          {status === 'success' && (
+            <span className="inline-flex items-center gap-1 font-medium text-[#22c55e]">
+              <CheckCircle2 size={11} />
+              نجح
+            </span>
+          )}
+          {status === 'error' && (
+            <span className="inline-flex items-center gap-1 font-medium text-[#ef4444]">
+              <AlertCircle size={11} />
+              خطأ
+            </span>
+          )}
+          {status === 'skipped' && (
+            <span className="inline-flex items-center gap-1 text-[var(--oc-text-muted)]">
+              <PauseCircle size={11} />
+              تم التخطي
+            </span>
+          )}
+          {status === 'idle' && (
+            <span>
+              {def?.source === 'mcp'
+                ? 'MCP Tool'
+                : def?.source === 'extension'
+                ? 'OpenClaw Ext'
+                : def?.source === 'custom'
+                ? 'Dev Node'
+                : 'Core'}
+            </span>
+          )}
+        </div>
+
+        <div className="font-mono tabular-nums text-[var(--oc-text-muted)]">
+          {typeof data.runtimeDurationMs === 'number'
+            ? `${data.runtimeDurationMs}ms`
+            : data.pinnedOutput
+            ? 'Pinned'
+            : def?.version
+            ? `v${def.version}`
+            : ''}
+        </div>
       </div>
 
-      {/* Output Handles + Quick `+` Connect Button on Unconnected Outputs */}
-      {outputs.map((out, idx) => {
-        const topPct = outputs.length === 1 ? 50 : ((idx + 1) / (outputs.length + 1)) * 100;
-        const isConnected = edges.some((e) => e.source === id && (e.sourceHandle || 'main') === out.id);
-
+      {/* Output Handles (single or multi-branch) */}
+      {outputs.map((out, index) => {
+        const topPct =
+          outputs.length === 1
+            ? 50
+            : ((index + 1) / (outputs.length + 1)) * 100;
+        const handleColor =
+          out.id === 'true'
+            ? '!bg-[#22c55e]'
+            : out.id === 'false'
+            ? '!bg-[#ef4444]'
+            : '';
         return (
           <React.Fragment key={out.id}>
-            {out.label && (
-              <span style={{ position: 'absolute', right: 12, top: `${topPct}%`, transform: 'translateY(-50%)', fontSize: 9, fontWeight: 700, color: out.color || '#a0a0a0' }}>
-                {out.label}
-              </span>
-            )}
             <Handle
-              id={out.id}
               type="source"
               position={Position.Right}
-              style={{ top: `${topPct}%`, width: 11, height: 11, background: '#2c2c2c', border: `2px solid ${out.color || '#777'}` }}
+              id={out.id}
+              style={{ top: `${topPct}%` }}
+              className={`!-right-[5px] ${handleColor}`}
             />
-            {!isConnected && (
-              <button
-                className="oc-port-plus nodrag"
-                style={{ top: `${topPct}%` }}
-                title="Add & Connect Next Node"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  openQuickConnect(id, out.id);
-                }}
-              >
-                +
-              </button>
-            )}
+            <button
+              type="button"
+              aria-label={`إضافة خطوة بعد ${data.label} (${out.label})`}
+              title={`إضافة عقدة متصلة بـ ${out.label}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleQuickAppend(out.id);
+              }}
+              style={{ top: `${topPct}%` }}
+              className="pointer-events-none absolute -right-7 flex h-4.5 w-4.5 -translate-y-1/2 items-center justify-center rounded-full border border-[var(--oc-border-strong)] bg-[var(--oc-bg-input)] text-[var(--oc-text-secondary)] opacity-0 transition-opacity duration-150 hover:border-[var(--oc-accent-bright)] hover:text-[var(--oc-accent-bright)] group-hover:pointer-events-auto group-hover:opacity-100"
+            >
+              <Plus size={10} />
+            </button>
           </React.Fragment>
         );
       })}
