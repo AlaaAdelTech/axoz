@@ -2,17 +2,13 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bot,
   Forward,
-  LogOut,
   MessageSquarePlus,
   PanelLeftClose,
   PanelLeftOpen,
-  PanelRightClose,
-  PanelRightOpen,
   Send,
   Sparkles,
   StickyNote,
   Trash2,
-  UserRound,
   Zap,
 } from 'lucide-react';
 import { AxozSynapticField } from '@/src/features/copilot/neural/AxozNeuralComposerField';
@@ -44,19 +40,15 @@ export const ChatThread: React.FC = () => {
     agents,
     selectedConversationId,
     inboxCollapsed,
-    agentCollapsed,
     replyDraft,
     replyMode,
     toggleInbox,
-    toggleAgent,
     openAgentSideChat,
-    openPane,
     setReplyDraft,
     setReplyMode,
     updateConversation,
     sendMessage,
     deleteConversation,
-    exitConversation,
     pushToast,
   } = useCustomerServiceStore();
 
@@ -149,7 +141,7 @@ export const ChatThread: React.FC = () => {
     >
       {/* Top Toolbar */}
       <div
-        className="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-3"
+        className="flex h-9 shrink-0 items-center justify-between gap-2 border-b px-2.5"
         style={{
           backgroundColor: 'var(--oc-bg-panel)',
           borderColor: 'var(--oc-border-subtle)',
@@ -159,7 +151,7 @@ export const ChatThread: React.FC = () => {
           <button
             type="button"
             onClick={toggleInbox}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition-colors"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition-colors"
             style={{
               backgroundColor: 'var(--oc-bg-elevated)',
               borderColor: 'var(--oc-border-subtle)',
@@ -177,7 +169,7 @@ export const ChatThread: React.FC = () => {
           {conversation && customer ? (
             <div className="flex min-w-0 items-center gap-2">
               <div
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold text-white"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold text-white"
                 style={{ backgroundColor: customer.color || '#14866d' }}
               >
                 {initialsOf(customer.name)}
@@ -263,7 +255,7 @@ export const ChatThread: React.FC = () => {
                   setTransferInitialMemberId(null);
                   setTransferOpen(true);
                 }}
-                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors"
+                className="inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-[11px] font-medium transition-colors"
                 style={{
                   backgroundColor: 'var(--oc-bg-elevated)',
                   borderColor: 'var(--oc-border-subtle)',
@@ -271,57 +263,14 @@ export const ChatThread: React.FC = () => {
                 }}
                 title={t(locale, 'transfer.button')}
               >
-                <Forward className="h-3.5 w-3.5" />
+                <Forward className="h-3 w-3" />
                 <span className="hidden lg:inline">{t(locale, 'transfer.button')}</span>
               </button>
 
               <button
                 type="button"
-                onClick={() => openAgentSideChat()}
-                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors"
-                style={{
-                  backgroundColor: 'var(--oc-accent-soft)',
-                  borderColor: 'var(--oc-accent-border)',
-                  color: 'var(--oc-accent-bright)',
-                }}
-                title={t(locale, 'agentChat.openBtn')}
-              >
-                <Bot className="h-3.5 w-3.5" />
-                <span className="hidden lg:inline">{t(locale, 'agentChat.openBtn')}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => openPane('customerProfile')}
-                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors"
-                style={{
-                  backgroundColor: 'var(--oc-bg-elevated)',
-                  borderColor: 'var(--oc-border-subtle)',
-                  color: 'var(--oc-text-secondary)',
-                }}
-                title={t(locale, 'thread.openProfile')}
-              >
-                <UserRound className="h-3.5 w-3.5" />
-              </button>
-
-              <button
-                type="button"
-                onClick={exitConversation}
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition-colors hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-400"
-                style={{
-                  backgroundColor: 'var(--oc-bg-elevated)',
-                  borderColor: 'var(--oc-border-subtle)',
-                  color: 'var(--oc-text-secondary)',
-                }}
-                title={t(locale, 'thread.exitConversation')}
-              >
-                <LogOut className="h-3.5 w-3.5 rtl:rotate-180" />
-              </button>
-
-              <button
-                type="button"
                 onClick={() => setDeleteOpen(true)}
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition-colors hover:text-red-400"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition-colors hover:text-red-400"
                 style={{
                   backgroundColor: 'var(--oc-bg-elevated)',
                   borderColor: 'var(--oc-border-subtle)',
@@ -329,28 +278,10 @@ export const ChatThread: React.FC = () => {
                 }}
                 title={t(locale, 'thread.deleteConv')}
               >
-                <Trash2 className="h-3.5 w-3.5" />
+                <Trash2 className="h-3 w-3" />
               </button>
             </>
           )}
-
-          <button
-            type="button"
-            onClick={toggleAgent}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition-colors"
-            style={{
-              backgroundColor: !agentCollapsed ? 'var(--oc-accent-soft)' : 'var(--oc-bg-elevated)',
-              borderColor: !agentCollapsed ? 'var(--oc-accent-border)' : 'var(--oc-border-subtle)',
-              color: !agentCollapsed ? 'var(--oc-accent-bright)' : 'var(--oc-text-secondary)',
-            }}
-            title={t(locale, 'agentChat.title')}
-          >
-            {agentCollapsed ? (
-              <PanelRightOpen className="h-3.5 w-3.5" />
-            ) : (
-              <PanelRightClose className="h-3.5 w-3.5" />
-            )}
-          </button>
         </div>
       </div>
 

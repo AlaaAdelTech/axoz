@@ -65,21 +65,21 @@ export const DockPane: React.FC<DockPaneProps> = ({
           onDragStart(pane.id);
         }}
         onDragEnd={onDragEnd}
-        className="flex h-8 shrink-0 cursor-grab items-center justify-between gap-2 px-2.5 transition-colors active:cursor-grabbing"
+        className="flex h-6 shrink-0 cursor-grab items-center justify-between gap-2 px-2 transition-colors active:cursor-grabbing"
         style={{
           backgroundColor: 'var(--oc-bg-panel)',
         }}
       >
-        <div className="flex min-w-0 items-center gap-1.5 opacity-75 transition-opacity group-hover/pane:opacity-100">
+        <div className="flex min-w-0 items-center gap-1 opacity-70 transition-opacity group-hover/pane:opacity-100">
           <GripHorizontal
-            className="h-3 w-3 shrink-0 opacity-0 transition-opacity group-hover/pane:opacity-70"
+            className="h-2.5 w-2.5 shrink-0 opacity-0 transition-opacity group-hover/pane:opacity-70"
             style={{ color: 'var(--oc-text-muted)' }}
           />
           <span className="shrink-0" style={{ color: 'var(--oc-accent-bright)' }}>
             {icon}
           </span>
           <span
-            className="truncate text-[11px] font-medium"
+            className="truncate text-[10px] font-medium"
             style={{ color: 'var(--oc-text-secondary)' }}
           >
             {title}
@@ -99,35 +99,35 @@ export const DockPane: React.FC<DockPaneProps> = ({
               <button
                 type="button"
                 onClick={() => onDock(pane.id, 'left')}
-                className="flex h-6 w-6 items-center justify-center rounded transition-colors hover:bg-white/[0.06]"
+                className="flex h-5 w-5 items-center justify-center rounded transition-colors hover:bg-white/[0.06]"
                 style={{
                   color: pane.dock === 'left' ? 'var(--oc-accent-bright)' : 'var(--oc-text-muted)',
                 }}
                 title={t(locale, 'pane.dockLeft')}
               >
-                <ArrowLeftToLine className="h-3 w-3" />
+                <ArrowLeftToLine className="h-2.5 w-2.5" />
               </button>
               <button
                 type="button"
                 onClick={() => onDock(pane.id, 'bottom')}
-                className="flex h-6 w-6 items-center justify-center rounded transition-colors hover:bg-white/[0.06]"
+                className="flex h-5 w-5 items-center justify-center rounded transition-colors hover:bg-white/[0.06]"
                 style={{
                   color: pane.dock === 'bottom' ? 'var(--oc-accent-bright)' : 'var(--oc-text-muted)',
                 }}
                 title={t(locale, 'pane.dockBottom')}
               >
-                <ArrowDownToLine className="h-3 w-3" />
+                <ArrowDownToLine className="h-2.5 w-2.5" />
               </button>
               <button
                 type="button"
                 onClick={() => onDock(pane.id, 'right')}
-                className="flex h-6 w-6 items-center justify-center rounded transition-colors hover:bg-white/[0.06]"
+                className="flex h-5 w-5 items-center justify-center rounded transition-colors hover:bg-white/[0.06]"
                 style={{
                   color: pane.dock === 'right' ? 'var(--oc-accent-bright)' : 'var(--oc-text-muted)',
                 }}
                 title={t(locale, 'pane.dockRight')}
               >
-                <ArrowRightToLine className="h-3 w-3" />
+                <ArrowRightToLine className="h-2.5 w-2.5" />
               </button>
             </>
           )}
@@ -135,16 +135,16 @@ export const DockPane: React.FC<DockPaneProps> = ({
           <button
             type="button"
             onClick={() => onMaximize(pane.id)}
-            className="flex h-6 w-6 items-center justify-center rounded transition-colors hover:bg-white/[0.06]"
+            className="flex h-5 w-5 items-center justify-center rounded transition-colors hover:bg-white/[0.06]"
             style={{
               color: pane.maximized ? 'var(--oc-accent-bright)' : 'var(--oc-text-muted)',
             }}
             title={t(locale, pane.maximized ? 'pane.restore' : 'pane.maximize')}
           >
             {pane.maximized ? (
-              <Minimize2 className="h-3 w-3" />
+              <Minimize2 className="h-2.5 w-2.5" />
             ) : (
-              <Maximize2 className="h-3 w-3" />
+              <Maximize2 className="h-2.5 w-2.5" />
             )}
           </button>
 
@@ -152,11 +152,11 @@ export const DockPane: React.FC<DockPaneProps> = ({
             <button
               type="button"
               onClick={() => onClose(pane.id)}
-              className="flex h-6 w-6 items-center justify-center rounded transition-colors hover:bg-red-500/15 hover:text-red-400"
+              className="flex h-5 w-5 items-center justify-center rounded transition-colors hover:bg-red-500/15 hover:text-red-400"
               style={{ color: 'var(--oc-text-muted)' }}
               title={t(locale, 'pane.close')}
             >
-              <X className="h-3 w-3" />
+              <X className="h-2.5 w-2.5" />
             </button>
           )}
         </div>

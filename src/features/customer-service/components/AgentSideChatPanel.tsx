@@ -119,7 +119,7 @@ export const AgentSideChatPanel: React.FC = () => {
     >
       {/* Agent picker & permissions bar */}
       <div
-        className="flex shrink-0 flex-col gap-2 border-b px-3 py-2.5"
+        className="flex shrink-0 flex-col gap-1.5 border-b px-2.5 py-1.5"
         style={{ borderColor: 'var(--oc-border-subtle)' }}
       >
         <div className="flex items-center gap-1.5">
@@ -128,7 +128,7 @@ export const AgentSideChatPanel: React.FC = () => {
               <select
                 value={activeAgent?.id ?? ''}
                 onChange={(e) => setActiveSideAgentId(e.target.value || null)}
-                className="w-full rounded-lg border px-2.5 py-1.5 text-xs font-medium outline-none"
+                className="h-6 w-full rounded-md border px-2 text-[11px] font-medium outline-none"
                 style={{
                   backgroundColor: 'var(--oc-bg-input)',
                   borderColor: 'var(--oc-border-subtle)',
@@ -143,13 +143,13 @@ export const AgentSideChatPanel: React.FC = () => {
               </select>
             ) : (
               <div
-                className="flex items-center gap-1.5 rounded-lg border border-dashed px-2.5 py-1.5 text-[11px]"
+                className="flex h-6 items-center gap-1.5 rounded-md border border-dashed px-2 text-[11px]"
                 style={{
                   borderColor: 'var(--oc-border-subtle)',
                   color: 'var(--oc-text-muted)',
                 }}
               >
-                <Bot className="h-3.5 w-3.5 shrink-0" />
+                <Bot className="h-3 w-3 shrink-0" />
                 <span className="truncate">{t(locale, 'agentChat.noAgentsTitle')}</span>
               </div>
             )}
@@ -157,7 +157,7 @@ export const AgentSideChatPanel: React.FC = () => {
           <button
             type="button"
             onClick={() => setAddingAgent((v) => !v)}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition-colors"
             style={{
               backgroundColor: addingAgent ? 'var(--oc-accent-soft)' : 'var(--oc-bg-elevated)',
               borderColor: addingAgent ? 'var(--oc-accent-border)' : 'var(--oc-border-subtle)',

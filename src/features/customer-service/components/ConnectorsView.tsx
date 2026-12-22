@@ -67,7 +67,7 @@ const SAMPLE_MANIFEST = `{
   "id": "custom-whatsapp-gateway",
   "name": "Custom WhatsApp Gateway",
   "kind": "channel",
-  "description": "Axoz Marketplace channel manifest example",
+  "description": "Marketplace channel manifest example",
   "apiBaseUrl": "https://api.example.com",
   "testPath": "/health",
   "authHeader": "bearer",

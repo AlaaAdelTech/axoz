@@ -150,31 +150,13 @@ export const TopHeader: React.FC = () => {
             )}
           </>
         ) : (
-          <div className="flex shrink-0 items-center gap-3">
-            <div
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border text-sm font-bold tracking-tight"
-              style={{
-                backgroundColor: 'var(--oc-accent-soft)',
-                borderColor: 'var(--oc-accent-border)',
-                color: 'var(--oc-accent-bright)',
-              }}
+          <div className="hidden min-w-0 shrink-0 sm:flex">
+            <span
+              className="whitespace-nowrap text-xs font-semibold leading-tight"
+              style={{ color: 'var(--oc-text-secondary)' }}
             >
-              AX
-            </div>
-            <div className="hidden min-w-0 flex-col sm:flex">
-              <span
-                className="whitespace-nowrap text-sm font-semibold leading-tight"
-                style={{ color: 'var(--oc-text-primary)' }}
-              >
-                {t(locale, 'app.brand')}
-              </span>
-              <span
-                className="whitespace-nowrap text-[11px] leading-tight"
-                style={{ color: 'var(--oc-text-muted)' }}
-              >
-                {t(locale, 'app.subtitle')}
-              </span>
-            </div>
+              {t(locale, 'app.subtitle')}
+            </span>
           </div>
         )}
       </div>

@@ -176,17 +176,17 @@ export const InboxList: React.FC<InboxListProps> = ({ searchInputRef }) => {
       }}
     >
       <div
-        className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-3"
+        className="flex h-9 shrink-0 items-center justify-between gap-2 border-b px-3"
         style={{ borderColor: 'var(--oc-border-subtle)' }}
       >
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
           <h2
-            className="truncate text-sm font-semibold"
+            className="truncate text-xs font-semibold"
             style={{ color: 'var(--oc-text-primary)' }}
           >
             {t(locale, 'inbox.title')}
           </h2>
-          <span className="tabular-nums text-xs" style={{ color: 'var(--oc-text-muted)' }}>
+          <span className="tabular-nums text-[11px]" style={{ color: 'var(--oc-text-muted)' }}>
             {filtered.length}
           </span>
         </div>
@@ -196,10 +196,10 @@ export const InboxList: React.FC<InboxListProps> = ({ searchInputRef }) => {
             resetModal();
             setNewOpen(true);
           }}
-          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium text-white"
+          className="inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 text-[11px] font-medium text-white"
           style={{ backgroundColor: 'var(--oc-accent)' }}
         >
-          <Plus className="h-3.5 w-3.5" />
+          <Plus className="h-3 w-3" />
           <span>{t(locale, 'inbox.newConversation')}</span>
         </button>
       </div>

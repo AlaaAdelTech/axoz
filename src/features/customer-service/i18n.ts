@@ -65,8 +65,8 @@ export const CHANNEL_META: Record<string, { color: string; short: string }> = {
 };
 
 const ar: Record<string, string> = {
-  'app.title': 'Axoz · خدمة العملاء',
-  'app.brand': 'Axoz',
+  'app.title': 'خدمة العملاء',
+  'app.brand': 'خدمة العملاء',
   'app.subtitle': 'مركز خدمة العملاء الموحد',
   'nav.inbox': 'المحادثات',
   'nav.customers': 'العملاء',
@@ -137,7 +137,7 @@ const ar: Record<string, string> = {
   'inbox.searchPlaceholder': 'ابحث في المحادثات أو العملاء... (⌘K)',
   'inbox.filterUnread': 'غير مقروءة',
   'inbox.emptyTitle': 'صندوق المحادثات فارغ',
-  'inbox.emptyBody': 'لا توجد محادثات بعد. ابدأ محادثة جديدة أو استورد قناة تواصل من سوق Axoz.',
+  'inbox.emptyBody': 'لا توجد محادثات بعد. ابدأ محادثة جديدة أو استورد قناة تواصل من السوق.',
   'inbox.noMatches': 'لا توجد محادثات مطابقة للتصفية الحالية.',
   'inbox.selectConversation': 'اختر محادثة لعرض التفاصيل والرد من هنا.',
   'inbox.toggleList': 'إظهار أو إخفاء القائمة (⌘B)',
@@ -171,7 +171,7 @@ const ar: Record<string, string> = {
   'thread.noMessages': 'لا توجد رسائل في هذه المحادثة بعد.',
 
   // AI Copilot
-  'ai.title': 'مساعد Axoz الذكي',
+  'ai.title': 'المساعد الذكي',
   'ai.subtitle': 'يقترح الردود ويلخّص المحادثة بناءً على السياسات وسياق العميل.',
   'ai.mode.suggest': 'اقتراح رد',
   'ai.mode.summarize': 'تلخيص',
@@ -323,17 +323,17 @@ const ar: Record<string, string> = {
   'orders.colTracking': 'التتبع',
 
   // Marketplace & Connectors
-  'connectors.title': 'قنوات التواصل وموصلات سوق Axoz',
-  'connectors.subtitle': 'استورد القنوات والموصلات مباشرة من سوق Axoz (المبني على سوق OpenClaw). كل قناة تبدأ غير متصلة حتى ينجح فحص الاتصال الحقيقي.',
+  'connectors.title': 'قنوات التواصل والموصلات',
+  'connectors.subtitle': 'استورد القنوات والموصلات مباشرة من السوق. كل قناة تبدأ غير متصلة حتى ينجح فحص الاتصال الحقيقي.',
   'connectors.tabInstalled': 'القنوات المستوردة',
-  'connectors.tabMarketplace': 'سوق Axoz',
+  'connectors.tabMarketplace': 'السوق',
   'connectors.importManifest': 'استيراد ملف Manifest',
-  'connectors.manifestTitle': 'استيراد قناة أو موصل من سوق Axoz',
-  'connectors.manifestHint': 'الصق بيانات JSON لقناة من سوق Axoz / OpenClaw لإضافتها مباشرة إلى مساحة العمل.',
+  'connectors.manifestTitle': 'استيراد قناة أو موصل من السوق',
+  'connectors.manifestHint': 'الصق بيانات JSON لقناة من السوق لإضافتها مباشرة إلى مساحة العمل.',
   'connectors.manifestError': 'صيغة ملف القناة غير صالحة أو تحتوي على رابط غير مسموح به.',
   'connectors.emptyInstalledTitle': 'لم يتم استيراد أي قنوات بعد',
-  'connectors.emptyInstalledBody': 'تصفح سوق Axoz لاستيراد قنوات التواصل (واتساب، إنستغرام، تيليجرام، سلاك، البريد...) أو موصلات المتاجر وCRM.',
-  'connectors.browseMarketplace': 'تصفح سوق Axoz',
+  'connectors.emptyInstalledBody': 'تصفح السوق لاستيراد قنوات التواصل (واتساب، إنستغرام، تيليجرام، سلاك، البريد...) أو موصلات المتاجر وCRM.',
+  'connectors.browseMarketplace': 'تصفح السوق',
   'connectors.importBtn': 'استيراد إلى المساحة',
   'connectors.test': 'فحص الاتصال',
   'connectors.testAll': 'فحص المهيأة',
@@ -371,7 +371,7 @@ const ar: Record<string, string> = {
   'apiKeys.selectScopes': 'حدد صلاحيات المفتاح',
   'apiKeys.onceNotice': 'انسخ هذا المفتاح الآن — يُعرض مرة واحدة فقط ويُخزّن مشفراً (SHA-256).',
   'apiKeys.emptyTitle': 'لا توجد مفاتيح وكلاء نشطة',
-  'apiKeys.emptyBody': 'أنشئ أول مفتاح وحدد صلاحياته لتسمح لوكلاء Axoz بتصفح بيانات العملاء والملفات الموحدة وتعديلها.',
+  'apiKeys.emptyBody': 'أنشئ أول مفتاح وحدد صلاحياته لتسمح للوكلاء بتصفح بيانات العملاء والملفات الموحدة وتعديلها.',
   'apiKeys.source.workspace': 'مشفّر',
   'apiKeys.source.env': 'بيئة الاستضافة',
   'apiKeys.revoke': 'حذف المفتاح',
@@ -419,7 +419,7 @@ const ar: Record<string, string> = {
   // Team handoff / transfer
   'transfer.button': 'تحويل لزميل',
   'transfer.title': 'تحويل المحادثة إلى عضو في الفريق',
-  'transfer.subtitle': 'يعتمد على بنية فريق OpenClaw / Axoz المتصلة بالمنصة. سيتم حفظ تعليقك كملاحظة داخلية مع إشارة للزميل.',
+  'transfer.subtitle': 'يعتمد على بنية الفريق المتصلة بالمنصة. سيتم حفظ تعليقك كملاحظة داخلية مع إشارة للزميل.',
   'transfer.selectMember': 'اختر الزميل',
   'transfer.emptyTeam': 'لم يتم استلام أعضاء فريق من المنصة بعد. يمكنك إضافة عضو يدوياً أدناه.',
   'transfer.addMember': 'إضافة عضو للفريق',
@@ -437,7 +437,7 @@ const ar: Record<string, string> = {
   'agentChat.openBtn': 'اسأل وكيلاً',
   'agentChat.selectAgent': 'اختر وكيلاً',
   'agentChat.noAgentsTitle': 'لا يوجد وكلاء مسجلون بعد',
-  'agentChat.noAgentsBody': 'أضف وكيلاً متصلاً بمنصة Axoz / OpenClaw للتحدث معه داخل المحادثة وتحديد صلاحية الرد التلقائي.',
+  'agentChat.noAgentsBody': 'أضف وكيلاً متصلاً بالمنصة للتحدث معه داخل المحادثة وتحديد صلاحية الرد التلقائي.',
   'agentChat.addAgent': 'إضافة وكيل',
   'agentChat.agentName': 'اسم العرض للوكيل',
   'agentChat.agentInternalName': 'الاسم الداخلي (لا يظهر في الواجهة)',
@@ -561,8 +561,8 @@ const ar: Record<string, string> = {
 };
 
 const en: Record<string, string> = {
-  'app.title': 'Axoz · Customer Service',
-  'app.brand': 'Axoz',
+  'app.title': 'Customer Service',
+  'app.brand': 'Customer Service',
   'app.subtitle': 'Unified Customer Service Hub',
   'nav.inbox': 'Inbox',
   'nav.customers': 'Customers',
@@ -628,7 +628,7 @@ const en: Record<string, string> = {
   'inbox.searchPlaceholder': 'Search conversations or customers... (⌘K)',
   'inbox.filterUnread': 'Unread',
   'inbox.emptyTitle': 'Your inbox is empty',
-  'inbox.emptyBody': 'No conversations yet. Start a new thread or import a channel from Axoz Marketplace.',
+  'inbox.emptyBody': 'No conversations yet. Start a new thread or import a channel from the Marketplace.',
   'inbox.noMatches': 'No conversations match the current filters.',
   'inbox.selectConversation': 'Select a conversation to view details and reply.',
   'inbox.toggleList': 'Toggle inbox list (⌘B)',
@@ -660,7 +660,7 @@ const en: Record<string, string> = {
   'thread.deleteConvConfirm': 'Permanently delete this conversation? This cannot be undone.',
   'thread.noMessages': 'No messages in this conversation yet.',
 
-  'ai.title': 'Axoz Copilot',
+  'ai.title': 'AI Copilot',
   'ai.subtitle': 'Drafts replies and summarizes threads using your policies and customer context.',
   'ai.mode.suggest': 'Suggest',
   'ai.mode.summarize': 'Summary',
@@ -806,17 +806,17 @@ const en: Record<string, string> = {
   'orders.colTotal': 'Total',
   'orders.colTracking': 'Tracking',
 
-  'connectors.title': 'Channels & Axoz Marketplace',
-  'connectors.subtitle': 'Import communication channels and connectors from Axoz Marketplace (powered by OpenClaw Marketplace). Every channel starts disconnected until verified.',
+  'connectors.title': 'Channels & Marketplace',
+  'connectors.subtitle': 'Import communication channels and connectors from the Marketplace. Every channel starts disconnected until verified.',
   'connectors.tabInstalled': 'Imported Channels',
-  'connectors.tabMarketplace': 'Axoz Marketplace',
+  'connectors.tabMarketplace': 'Marketplace',
   'connectors.importManifest': 'Import Manifest',
-  'connectors.manifestTitle': 'Import Channel Manifest from Axoz Marketplace',
-  'connectors.manifestHint': 'Paste an Axoz / OpenClaw Marketplace channel JSON manifest to install it into this workspace.',
+  'connectors.manifestTitle': 'Import Channel Manifest from Marketplace',
+  'connectors.manifestHint': 'Paste a Marketplace channel JSON manifest to install it into this workspace.',
   'connectors.manifestError': 'Invalid channel manifest or disallowed endpoint URL.',
   'connectors.emptyInstalledTitle': 'No channels imported yet',
-  'connectors.emptyInstalledBody': 'Browse Axoz Marketplace to import communication channels (WhatsApp, Instagram, Telegram, Slack, Email...) or commerce/CRM connectors.',
-  'connectors.browseMarketplace': 'Browse Axoz Marketplace',
+  'connectors.emptyInstalledBody': 'Browse the Marketplace to import communication channels (WhatsApp, Instagram, Telegram, Slack, Email...) or commerce/CRM connectors.',
+  'connectors.browseMarketplace': 'Browse Marketplace',
   'connectors.importBtn': 'Import to Workspace',
   'connectors.test': 'Test Connection',
   'connectors.testAll': 'Check Configured',
@@ -847,13 +847,13 @@ const en: Record<string, string> = {
   'connectors.field.model': 'Model (optional)',
 
   'apiKeys.title': 'Agent Access Gateway & Scoped Keys',
-  'apiKeys.subtitle': 'Hashed keys are the exclusive gateway for built-in Axoz agents to access customer data, profiles, orders, and conversations. Agents can never create, edit, or delete keys.',
+  'apiKeys.subtitle': 'Hashed keys are the exclusive gateway for built-in agents to access customer data, profiles, orders, and conversations. Agents can never create, edit, or delete keys.',
   'apiKeys.create': 'Create Agent Key',
   'apiKeys.namePlaceholder': 'Agent or role name (e.g. Support Agent)',
   'apiKeys.selectScopes': 'Assign Key Permissions',
   'apiKeys.onceNotice': 'Copy this key now — it is displayed once only and stored as a SHA-256 hash.',
   'apiKeys.emptyTitle': 'No agent keys issued yet',
-  'apiKeys.emptyBody': 'Create a scoped key to let built-in Axoz agents browse customers, unified profiles, orders, and conversations.',
+  'apiKeys.emptyBody': 'Create a scoped key to let built-in agents browse customers, unified profiles, orders, and conversations.',
   'apiKeys.source.workspace': 'Hashed',
   'apiKeys.source.env': 'Environment',
   'apiKeys.revoke': 'Revoke Key',
@@ -899,7 +899,7 @@ const en: Record<string, string> = {
   // Team handoff / transfer
   'transfer.button': 'Transfer',
   'transfer.title': 'Transfer conversation to teammate',
-  'transfer.subtitle': 'Uses the connected OpenClaw / Axoz team structure. Your comment is saved as an internal handoff note.',
+  'transfer.subtitle': 'Uses the connected team structure. Your comment is saved as an internal handoff note.',
   'transfer.selectMember': 'Select teammate',
   'transfer.emptyTeam': 'No team members synced from the host platform yet. Add a member below.',
   'transfer.addMember': 'Add team member',
@@ -917,7 +917,7 @@ const en: Record<string, string> = {
   'agentChat.openBtn': 'Ask Agent',
   'agentChat.selectAgent': 'Select agent',
   'agentChat.noAgentsTitle': 'No agents registered yet',
-  'agentChat.noAgentsBody': 'Add an Axoz / OpenClaw agent to chat alongside this thread and configure auto-reply permissions.',
+  'agentChat.noAgentsBody': 'Add a connected agent to chat alongside this thread and configure auto-reply permissions.',
   'agentChat.addAgent': 'Add agent',
   'agentChat.agentName': 'Public display name',
   'agentChat.agentInternalName': 'Internal alias (hidden from UI badge)',
@@ -1043,7 +1043,7 @@ const en: Record<string, string> = {
 // Partial native overrides for additional OpenClaw host locales (rest fall back cleanly to English)
 const localeOverrides: Partial<Record<Locale, Record<string, string>>> = {
   fr: {
-    'app.title': 'Axoz · Service Client',
+    'app.title': 'Service Client',
     'app.subtitle': 'Centre unifié de service client',
     'nav.inbox': 'Boîte de réception',
     'nav.customers': 'Clients',
@@ -1052,7 +1052,7 @@ const localeOverrides: Partial<Record<Locale, Record<string, string>>> = {
     'nav.apiKeys': 'Clés Agents',
   },
   es: {
-    'app.title': 'Axoz · Atención al Cliente',
+    'app.title': 'Atención al Cliente',
     'app.subtitle': 'Centro unificado de soporte',
     'nav.inbox': 'Bandeja',
     'nav.customers': 'Clientes',
@@ -1061,7 +1061,7 @@ const localeOverrides: Partial<Record<Locale, Record<string, string>>> = {
     'nav.apiKeys': 'Claves de Agentes',
   },
   de: {
-    'app.title': 'Axoz · Kundenservice',
+    'app.title': 'Kundenservice',
     'app.subtitle': 'Einheitlicher Support-Hub',
     'nav.inbox': 'Posteingang',
     'nav.customers': 'Kunden',
@@ -1070,7 +1070,7 @@ const localeOverrides: Partial<Record<Locale, Record<string, string>>> = {
     'nav.apiKeys': 'Agentenschlüssel',
   },
   tr: {
-    'app.title': 'Axoz · Müşteri Hizmetleri',
+    'app.title': 'Müşteri Hizmetleri',
     'app.subtitle': 'Birleşik Müşteri Destek Merkezi',
     'nav.inbox': 'Gelen Kutusu',
     'nav.customers': 'Müşteriler',
@@ -1079,7 +1079,7 @@ const localeOverrides: Partial<Record<Locale, Record<string, string>>> = {
     'nav.apiKeys': 'Ajan Anahtarları',
   },
   'pt-BR': {
-    'app.title': 'Axoz · Atendimento',
+    'app.title': 'Atendimento',
     'app.subtitle': 'Central unificada de suporte',
     'nav.inbox': 'Caixa de entrada',
     'nav.customers': 'Clientes',
@@ -1088,7 +1088,7 @@ const localeOverrides: Partial<Record<Locale, Record<string, string>>> = {
     'nav.apiKeys': 'Chaves de Agentes',
   },
   'zh-CN': {
-    'app.title': 'Axoz · 客户服务',
+    'app.title': '客户服务',
     'app.subtitle': '统一客户服务中心',
     'nav.inbox': '收件箱',
     'nav.customers': '客户',
@@ -1097,7 +1097,7 @@ const localeOverrides: Partial<Record<Locale, Record<string, string>>> = {
     'nav.apiKeys': '代理密钥',
   },
   'zh-TW': {
-    'app.title': 'Axoz · 客戶服務',
+    'app.title': '客戶服務',
     'app.subtitle': '統一客戶服務中心',
     'nav.inbox': '收件匣',
     'nav.customers': '客戶',
@@ -1106,7 +1106,7 @@ const localeOverrides: Partial<Record<Locale, Record<string, string>>> = {
     'nav.apiKeys': '代理金鑰',
   },
   ja: {
-    'app.title': 'Axoz · カスタマーサービス',
+    'app.title': 'カスタマーサービス',
     'app.subtitle': '統合サポートハブ',
     'nav.inbox': '受信箱',
     'nav.customers': '顧客',
@@ -1115,7 +1115,7 @@ const localeOverrides: Partial<Record<Locale, Record<string, string>>> = {
     'nav.apiKeys': 'エージェントキー',
   },
   ko: {
-    'app.title': 'Axoz · 고객 서비스',
+    'app.title': '고객 서비스',
     'app.subtitle': '통합 고객 지원 허브',
     'nav.inbox': '받은편지함',
     'nav.customers': '고객',
@@ -1124,7 +1124,7 @@ const localeOverrides: Partial<Record<Locale, Record<string, string>>> = {
     'nav.apiKeys': '에이전트 키',
   },
   ru: {
-    'app.title': 'Axoz · Поддержка клиентов',
+    'app.title': 'Поддержка клиентов',
     'app.subtitle': 'Единый центр поддержки',
     'nav.inbox': 'Входящие',
     'nav.customers': 'Клиенты',
@@ -1133,7 +1133,7 @@ const localeOverrides: Partial<Record<Locale, Record<string, string>>> = {
     'nav.apiKeys': 'Ключи агентов',
   },
   it: {
-    'app.title': 'Axoz · Servizio Clienti',
+    'app.title': 'Servizio Clienti',
     'app.subtitle': 'Hub unificato di supporto',
     'nav.inbox': 'Posta',
     'nav.customers': 'Clienti',
@@ -1142,7 +1142,7 @@ const localeOverrides: Partial<Record<Locale, Record<string, string>>> = {
     'nav.apiKeys': 'Chiavi Agenti',
   },
   fa: {
-    'app.title': 'Axoz · پشتیبانی مشتریان',
+    'app.title': 'پشتیبانی مشتریان',
     'app.subtitle': 'مرکز یکپارچه پشتیبانی مشتریان',
     'nav.inbox': 'صندوق پیام',
     'nav.customers': 'مشتریان',
@@ -1151,7 +1151,7 @@ const localeOverrides: Partial<Record<Locale, Record<string, string>>> = {
     'nav.apiKeys': 'کلیدهای ایجنت',
   },
   he: {
-    'app.title': 'Axoz · שירות לקוחות',
+    'app.title': 'שירות לקוחות',
     'app.subtitle': 'מרכז תמיכה מאוחד',
     'nav.inbox': 'תיבת דואר',
     'nav.customers': 'לקוחות',
@@ -1160,7 +1160,7 @@ const localeOverrides: Partial<Record<Locale, Record<string, string>>> = {
     'nav.apiKeys': 'מפתחות סוכנים',
   },
   ur: {
-    'app.title': 'Axoz · کسٹمر سروس',
+    'app.title': 'کسٹمر سروس',
     'app.subtitle': 'متحد کسٹمر سپورٹ ہب',
     'nav.inbox': 'ان باکس',
     'nav.customers': 'صارفین',
