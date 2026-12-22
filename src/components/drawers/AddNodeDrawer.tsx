@@ -116,6 +116,7 @@ export const AddNodeDrawer: React.FC = () => {
                 type="button"
                 draggable
                 onDragStart={(e) => {
+                  // Drag-and-drop MIME type preserved to match AutomationStudio and the OpenClaw host contract.
                   e.dataTransfer.setData('application/openclaw-node', def.type);
                   e.dataTransfer.effectAllowed = 'move';
                 }}

@@ -36,8 +36,9 @@ import {
   groupWorkflowsByFolder,
 } from '../../utils/workflowFolders';
 
+// Theme id `'openclaw'` is kept for compatibility with the underlying OpenClaw host theme token contract.
 const THEME_OPTIONS: Array<{ id: OpenClawThemeMode; label: string; desc: string; swatch: string; accent: string }> = [
-  { id: 'openclaw', label: 'OpenClaw (الافتراضية)', desc: 'مطابقة حرفياً لبنية OpenClaw', swatch: '#1f1f1f', accent: '#14866d' },
+  { id: 'openclaw', label: 'Axoz (الافتراضية)', desc: 'الهوية الأساسية لمنصة Axoz', swatch: '#1f1f1f', accent: '#14866d' },
   { id: 'obsidian', label: 'Obsidian Carbon', desc: 'داكن مطفي فائق التركيز', swatch: '#141517', accent: '#d4d7dc' },
   { id: 'slate', label: 'Teal Slate', desc: 'رمادي معدني متوازن', swatch: '#1b222c', accent: '#5eead4' },
   { id: 'midnight', label: 'Midnight Cobalt', desc: 'أزرق ليلي احترافي', swatch: '#10172b', accent: '#38bdf8' },
@@ -61,7 +62,7 @@ function downloadJsonFile(fileName: string, payload: unknown): void {
  * Top Studio Toolbar.
  *
  * - Workflow & Folder management popover (create/rename/delete folders, move workflows, export/import bundles)
- * - OpenClaw host-adaptive Theme switcher (6 themes, OpenClaw literal default)
+ * - Axoz host-adaptive Theme switcher (6 themes, Axoz default; mapped on OpenClaw host token contract)
  * - Top-left Registry trigger is strictly ICON-ONLY (zero "سوق" text label).
  */
 export const StudioTopBar: React.FC = () => {
@@ -171,7 +172,7 @@ export const StudioTopBar: React.FC = () => {
     if (!folder) return;
     const bundle = buildFolderBundle(folder, workflows);
     const safeName = folder.name.replace(/[^\p{L}\p{N}_-]+/gu, '_').replace(/^_+|_+$/g, '') || 'folder';
-    downloadJsonFile(`${safeName}.openclaw-folder.json`, bundle);
+    downloadJsonFile(`${safeName}.axoz-folder.json`, bundle);
     showToast(`تم تصدير مجلد "${folder.name}" (${bundle.workflows.length} تدفق)`, 'success');
   };
 
@@ -240,14 +241,13 @@ export const StudioTopBar: React.FC = () => {
           <button
             type="button"
             data-testid={`delete-wf-${wf.id}`}
-            disabled={workflows.length <= 1}
             aria-label={`حذف ${wf.name}`}
-            title={workflows.length <= 1 ? 'لا يمكن حذف آخر تدفق' : 'حذف التدفق'}
+            title="حذف التدفق"
             onClick={() => {
               setConfirmDeleteWorkflowId(wf.id);
               setWfMenuOpen(false);
             }}
-            className="rounded p-1 text-[var(--oc-text-muted)] hover:bg-[#dc2626]/15 hover:text-[#dc2626] disabled:opacity-30"
+            className="rounded p-1 text-[var(--oc-text-muted)] hover:bg-[#dc2626]/15 hover:text-[#dc2626]"
           >
             <Trash2 size={12} />
           </button>
@@ -324,7 +324,7 @@ export const StudioTopBar: React.FC = () => {
             onClick={() => setWfMenuOpen((v) => !v)}
             className="flex h-8 max-w-[260px] items-center gap-2 rounded-lg border border-[var(--oc-border-subtle)] bg-[var(--oc-bg-input)] px-2.5 text-[12.5px] font-medium text-[var(--oc-text-primary)] transition-colors hover:border-[var(--oc-border-strong)] hover:bg-[var(--oc-bg-elevated)]"
           >
-            <span className="truncate">{activeWorkflow?.name ?? 'تدفق الأتمتة'}</span>
+            <span className="truncate">{activeWorkflow?.name ?? 'لا توجد تدفقات'}</span>
             <ChevronDown
               size={13}
               className={`shrink-0 text-[var(--oc-text-muted)] transition-transform ${
@@ -340,18 +340,20 @@ export const StudioTopBar: React.FC = () => {
               className="oc-animate-in absolute right-0 top-[calc(100%+6px)] z-50 w-[356px] max-w-[calc(100vw-24px)] overflow-hidden rounded-xl border border-[var(--oc-border-strong)] bg-[var(--oc-bg-panel)] p-3 shadow-[var(--oc-shadow-lg)]"
             >
               {/* Rename active workflow inline */}
-              <div className="mb-2.5 border-b border-[var(--oc-border-subtle)] pb-2.5">
-                <label className="mb-1 block text-[10.5px] font-medium text-[var(--oc-text-muted)]">
-                  اسم التدفق الحالي
-                </label>
-                <input
-                  type="text"
-                  aria-label="تعديل اسم التدفق"
-                  value={activeWorkflow?.name ?? ''}
-                  onChange={(e) => renameActiveWorkflow(e.target.value)}
-                  className="h-8 w-full rounded-lg border border-[var(--oc-border-subtle)] bg-[var(--oc-bg-input)] px-2.5 text-[12px] text-[var(--oc-text-primary)] focus:border-[var(--oc-accent)] focus:outline-none"
-                />
-              </div>
+              {activeWorkflow && (
+                <div className="mb-2.5 border-b border-[var(--oc-border-subtle)] pb-2.5">
+                  <label className="mb-1 block text-[10.5px] font-medium text-[var(--oc-text-muted)]">
+                    اسم التدفق الحالي
+                  </label>
+                  <input
+                    type="text"
+                    aria-label="تعديل اسم التدفق"
+                    value={activeWorkflow.name}
+                    onChange={(e) => renameActiveWorkflow(e.target.value)}
+                    className="h-8 w-full rounded-lg border border-[var(--oc-border-subtle)] bg-[var(--oc-bg-input)] px-2.5 text-[12px] text-[var(--oc-text-primary)] focus:border-[var(--oc-accent)] focus:outline-none"
+                  />
+                </div>
+              )}
 
               {/* Search + New Folder header */}
               <div className="mb-2 flex items-center gap-1.5">
@@ -597,7 +599,9 @@ export const StudioTopBar: React.FC = () => {
 
                 {grouped.groups.length === 0 && grouped.ungrouped.length === 0 && (
                   <div className="py-4 text-center text-[11.5px] text-[var(--oc-text-muted)]">
-                    لا توجد تدفقات مطابقة للبحث.
+                    {workflows.length === 0
+                      ? 'لا توجد تدفقات بعد. أنشئ تدفقاً جديداً للبدء.'
+                      : 'لا توجد تدفقات مطابقة للبحث.'}
                   </div>
                 )}
               </div>
@@ -632,19 +636,21 @@ export const StudioTopBar: React.FC = () => {
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={toggleActiveWorkflowEnabled}
-          aria-label={activeWorkflow?.active ? 'إيقاف التدفق' : 'تفعيل التدفق'}
-          aria-pressed={activeWorkflow?.active}
-          className={`flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-[11.5px] font-medium transition-colors ${
-            activeWorkflow?.active
-              ? 'border-[#16a34a]/40 bg-[#16a34a]/15 text-[#22c55e]'
-              : 'border-[var(--oc-border-subtle)] bg-[var(--oc-bg-input)] text-[var(--oc-text-secondary)] hover:text-[var(--oc-text-primary)]'
-          }`}
-        >
-          {activeWorkflow?.active ? 'نشط' : 'مسودة'}
-        </button>
+        {activeWorkflow && (
+          <button
+            type="button"
+            onClick={toggleActiveWorkflowEnabled}
+            aria-label={activeWorkflow.active ? 'إيقاف التدفق' : 'تفعيل التدفق'}
+            aria-pressed={activeWorkflow.active}
+            className={`flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-[11.5px] font-medium transition-colors ${
+              activeWorkflow.active
+                ? 'border-[#16a34a]/40 bg-[#16a34a]/15 text-[#22c55e]'
+                : 'border-[var(--oc-border-subtle)] bg-[var(--oc-bg-input)] text-[var(--oc-text-secondary)] hover:text-[var(--oc-text-primary)]'
+            }`}
+          >
+            {activeWorkflow.active ? 'نشط' : 'مسودة'}
+          </button>
+        )}
       </div>
 
       {/* Center: Focused Authoring Tools (accessible from md up) */}
@@ -745,13 +751,13 @@ export const StudioTopBar: React.FC = () => {
 
       {/* Left side (RTL End): Theme Switcher, Save, Run/Stop, Copilot toggle, ICON-ONLY Registry Button */}
       <div className="flex shrink-0 items-center gap-1.5">
-        {/* Host-Adaptive OpenClaw Theme Switcher */}
+        {/* Host-Adaptive Axoz Theme Switcher (mapped onto OpenClaw host theme contract) */}
         <div ref={themeMenuRef} className="relative">
           <button
             type="button"
             data-testid="theme-switcher-btn"
-            aria-label="تبديل سمة OpenClaw"
-            title="سمة الهوية (يتكيّف تلقائياً مع مضيف OpenClaw)"
+            aria-label="تبديل سمة Axoz"
+            title="سمة الهوية (Axoz)"
             onClick={() => setThemeMenuOpen((v) => !v)}
             className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--oc-border-subtle)] bg-[var(--oc-bg-elevated)] text-[var(--oc-text-secondary)] transition-colors hover:border-[var(--oc-border-strong)] hover:text-[var(--oc-text-primary)]"
           >
@@ -765,7 +771,7 @@ export const StudioTopBar: React.FC = () => {
               className="oc-animate-in absolute left-0 top-[calc(100%+6px)] z-50 w-[240px] overflow-hidden rounded-xl border border-[var(--oc-border-strong)] bg-[var(--oc-bg-panel)] p-1.5 shadow-[var(--oc-shadow-lg)]"
             >
               <div className="px-2 py-1 text-[10.5px] font-semibold text-[var(--oc-text-muted)]">
-                سمات OpenClaw الاحترافية
+                سمات Axoz الاحترافية
               </div>
               {THEME_OPTIONS.map((opt) => (
                 <button

@@ -27,9 +27,12 @@ import type { CopilotMessage, CopilotSession, ThinkingLevel } from '../types/cop
 import { AgentSelector } from './AgentSelector';
 import { AxozNeuralComposerField } from '../neural/AxozNeuralComposerField';
 
+// Bundled avatar asset inherited from the underlying OpenClaw base template.
 const BUILDER_AVATAR_URL = '/src/assets/images/openclaw_builder_avatar_1797950583494.jpg';
+// localStorage key retained for compatibility with existing OpenClaw host sessions.
 const SESSIONS_STORAGE_KEY = 'openclaw.automation.sessions.v1';
 
+// Model routing IDs bound to the underlying OpenClaw engine runtime.
 const MODEL_OPTIONS = [
   { id: 'openclaw/orchestrator-pro', label: 'orchestrator-pro' },
   { id: 'openclaw/data-coder', label: 'data-coder' },
@@ -51,19 +54,19 @@ const THINKING_OPTIONS: Array<{
 
 const STARTER_CARDS = [
   {
+    title: 'إنشاء تدفق جديد من البداية',
+    desc: 'ابدأ ببناء مسار أتمتة من خطوات واضحة ومترابطة على اللوحة.',
+    prompt: 'ابني تدفق أتمتة جديد يبدأ بجدولة دورية ثم تحليل البيانات وتوجيهها بشرط',
+  },
+  {
     title: 'تحسين التدفق الحالي',
     desc: 'مراجعة العقد والروابط الحالية واقتراح مسار أوضح وأكثر كفاءة.',
     prompt: 'حلل التدفق الحالي واقترح تحسينات واضحة مع خطوات عملية لرفع كفاءته',
   },
   {
-    title: 'اقتراح وكلاء وعقد إضافية',
-    desc: 'بناءً على هدف الأتمتة، ما العقد والأدوات الناقصة لرفع قدرات المسار؟',
-    prompt: 'أضف عقدة تحليل ذكي ثم تنبيه تلقائي عبر Slack لتقوية هذا المسار',
-  },
-  {
-    title: 'إضافة خطوة مفقودة',
-    desc: 'اقترح خطوة تحقق أو تصفية بيانات وأضفها مباشرة إلى لوحة العمل.',
-    prompt: 'ابني مسار استعلام SQL عبر MCP مع فلترة وإرسال تقرير بريد إلكتروني',
+    title: 'إضافة خطوة تحليل أو شرط',
+    desc: 'أضف عقدة معالجة ذكية أو تصفية بيانات مباشرة إلى لوحة العمل.',
+    prompt: 'أضف عقدة تحليل ذكي ثم شرط توجيه لتنظيم مخرجات هذا المسار',
   },
 ];
 
@@ -71,7 +74,7 @@ function createSession(agentId: string, index: number): CopilotSession {
   const now = new Date().toISOString();
   return {
     id: `sess_${Date.now().toString(36)}_${index}`,
-    title: index === 1 ? 'الجلسة الحالية' : `محادثة جديدة ${index}`,
+    title: index === 1 ? 'محادثة جديدة' : `محادثة جديدة ${index}`,
     agentId,
     thinkingLevel: 'medium',
     createdAt: now,
@@ -81,16 +84,16 @@ function createSession(agentId: string, index: number): CopilotSession {
 }
 
 function loadSessions(): CopilotSession[] {
-  if (typeof window === 'undefined') return [createSession('agent-architect', 1)];
+  if (typeof window === 'undefined') return [createSession('', 1)];
   try {
     const raw = window.localStorage.getItem(SESSIONS_STORAGE_KEY);
-    if (!raw) return [createSession('agent-architect', 1)];
+    if (!raw) return [createSession('', 1)];
     const parsed = JSON.parse(raw) as CopilotSession[];
     return Array.isArray(parsed) && parsed.length > 0
       ? parsed
-      : [createSession('agent-architect', 1)];
+      : [createSession('', 1)];
   } catch {
-    return [createSession('agent-architect', 1)];
+    return [createSession('', 1)];
   }
 }
 
@@ -113,7 +116,7 @@ export const AiCopilotSidebar: React.FC = () => {
 
   const [sessions, setSessions] = useState<CopilotSession[]>(() => loadSessions());
   const [activeSessionId, setActiveSessionId] = useState<string>(() => loadSessions()[0].id);
-  const [selectedAgentId, setSelectedAgentId] = useState<string>('agent-architect');
+  const [selectedAgentId, setSelectedAgentId] = useState<string>('');
   const [selectedModel, setSelectedModel] = useState<string>(MODEL_OPTIONS[0].id);
   const [thinkingLevel, setThinkingLevel] = useState<ThinkingLevel>('medium');
   const [showHistory, setShowHistory] = useState(false);
@@ -318,7 +321,11 @@ export const AiCopilotSidebar: React.FC = () => {
 
   const handleSend = async (customPrompt?: string) => {
     const text = (customPrompt ?? draft).trim();
-    if (!text || isStreaming || !activeAgent) return;
+    if (!text || isStreaming) return;
+    if (!activeAgent) {
+      showToast('لا يوجد وكيل متصل حالياً بعد.', 'info');
+      return;
+    }
 
     const mentionedAgent = agents.find((a) => text.includes(`@${a.name}`));
     const turnAgent = mentionedAgent ?? activeAgent;
@@ -365,7 +372,17 @@ export const AiCopilotSidebar: React.FC = () => {
       )
     );
 
-    const activeWorkflow = workflows.find((w) => w.id === activeWorkflowId) ?? workflows[0];
+    let currentWf: (typeof workflows)[number] | undefined =
+      workflows.find((w) => w.id === activeWorkflowId) ?? workflows[0];
+    if (!currentWf) {
+      useAutomationStore.getState().createWorkflow();
+      currentWf = useAutomationStore.getState().getActiveWorkflow();
+    }
+    if (!currentWf) {
+      setIsStreaming(false);
+      return;
+    }
+    const activeWorkflow = currentWf;
 
     try {
       const plan = await defaultCopilotAdapter.planTurn({
@@ -798,7 +815,7 @@ export const AiCopilotSidebar: React.FC = () => {
               {!avatarFailed ? (
                 <img
                   src={BUILDER_AVATAR_URL}
-                  alt="منشئ وكلاء OpenClaw"
+                  alt="منشئ وكلاء Axoz"
                   referrerPolicy="no-referrer"
                   onError={() => setAvatarFailed(true)}
                   className="h-full w-full object-cover"
@@ -814,7 +831,7 @@ export const AiCopilotSidebar: React.FC = () => {
               منشئ الوكلاء والتدفقات
             </h2>
             <p className="mt-2 text-[12.5px] leading-relaxed text-[var(--oc-text-secondary)]">
-              أخبرني بما تريد أتمتته — تحليل بيانات، ربط أدوات MCP، أو تنبيهات فورية. أنت تحدد الهدف والمعايير؛ وأنا أقسمها إلى عقد ووكلاء قابلين للتشغيل داخل بنية OpenClaw.
+              أخبرني بما تريد أتمتته — تحليل بيانات، ربط أدوات MCP، أو تنبيهات فورية. أنت تحدد الهدف والمعايير؛ وأنا أقسمها إلى عقد ووكلاء قابلين للتشغيل داخل بنية Axoz.
             </p>
 
             <div className="mt-5 flex flex-col gap-2">
@@ -952,7 +969,7 @@ export const AiCopilotSidebar: React.FC = () => {
               className="oc-animate-in absolute bottom-[calc(100%+6px)] left-0 right-0 z-50 overflow-hidden rounded-xl border border-[var(--oc-border-strong)] bg-[var(--oc-bg-panel)] p-1.5 shadow-[var(--oc-shadow-lg)]"
             >
               <div className="px-2 py-1 text-[10px] font-semibold text-[var(--oc-text-muted)]">
-                إسناد المهمة إلى وكيل OpenClaw
+                إسناد المهمة إلى وكيل Axoz
               </div>
               {mentionCandidates.map((ag) => (
                 <button
@@ -1105,8 +1122,9 @@ export const AiCopilotSidebar: React.FC = () => {
 
             <button
               type="button"
-              disabled={!draft.trim() || isStreaming}
+              disabled={!draft.trim() || isStreaming || !activeAgent}
               aria-label="إرسال الطلب للوكيل"
+              title={!activeAgent ? 'لا يوجد وكيل متصل حالياً' : 'إرسال الطلب للوكيل'}
               onClick={() => handleSend()}
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--oc-send-bg)] text-[var(--oc-send-fg)] transition-transform duration-150 hover:scale-[1.04] active:scale-[0.96] disabled:opacity-40"
             >

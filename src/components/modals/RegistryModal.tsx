@@ -158,6 +158,7 @@ export const RegistryModal: React.FC = () => {
         supportsExpression: typeof value === 'string',
       })),
       defaultParams: parsedParams,
+      // Note: Runtime execution stub kept for compatibility with the underlying OpenClaw host.
       mockOutput: { ok: true, node: `custom.${slug}`, executedBy: 'openclaw-dev-stub' },
       version: '1.0',
     };
@@ -212,7 +213,7 @@ export const RegistryModal: React.FC = () => {
   };
 
   const copySdkSnippet = () => {
-    const snippet = `// Phase-2 OpenClaw Host Registration Snippet
+    const snippet = `// Phase-2 Axoz Host Registration Snippet (runs on OpenClaw host bridge)
 hostBridge.registerCustomNode({
   type: 'custom.${nodeTypeKey.trim() || 'my_handler'}',
   name: '${nodeName.trim() || 'My Custom Node'}',
@@ -221,7 +222,7 @@ hostBridge.registerCustomNode({
   defaultParams: ${nodeDefaultParams},
 });`;
     navigator.clipboard?.writeText(snippet).catch(() => {});
-    showToast('تم نسخ كود الربط مع OpenClaw SDK', 'success');
+    showToast('تم نسخ كود الربط مع Axoz SDK', 'success');
   };
 
   return (
@@ -249,7 +250,7 @@ hostBridge.registerCustomNode({
                 الإضافات، خوادم MCP، ومنصة المطورين
               </h2>
               <p className="text-[11.5px] text-[var(--oc-text-secondary)]">
-                ثبّت إضافات OpenClaw أو اربط خوادم MCP أو أضف عقدتك البرمجية المخصصة مباشرة
+                ثبّت إضافات Axoz أو اربط خوادم MCP أو أضف عقدتك البرمجية المخصصة مباشرة
               </p>
             </div>
           </div>
@@ -276,7 +277,7 @@ hostBridge.registerCustomNode({
             {(
               [
                 { id: 'all', label: 'الكل', count: extensions.length + mcpServers.length },
-                { id: 'extensions', label: 'إضافات OpenClaw', count: extensions.length },
+                { id: 'extensions', label: 'إضافات Axoz', count: extensions.length },
                 { id: 'mcp', label: 'خوادم MCP', count: mcpServers.length },
                 { id: 'active', label: 'المفعّلة حالياً', count: installedCount },
               ] as const
@@ -651,8 +652,30 @@ hostBridge.registerCustomNode({
               {/* Center Grid */}
               <div className="overflow-y-auto bg-[var(--oc-bg-canvas)] p-4">
                 {items.length === 0 ? (
-                  <div className="mt-16 text-center text-[13px] text-[var(--oc-text-muted)]">
-                    لا توجد عناصر مطابقة للفلتر الحالي.
+                  <div className="mx-auto mt-16 flex max-w-[320px] flex-col items-center text-center">
+                    <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--oc-border-strong)] bg-[var(--oc-bg-panel)] text-[var(--oc-text-muted)]">
+                      <Blocks size={20} />
+                    </div>
+                    <p className="text-[13px] font-medium text-[var(--oc-text-primary)]">
+                      {extensions.length === 0 && mcpServers.length === 0
+                        ? 'لا توجد إضافات أو خوادم MCP بعد'
+                        : 'لا توجد عناصر مطابقة للفلتر الحالي.'}
+                    </p>
+                    {extensions.length === 0 && mcpServers.length === 0 && (
+                      <>
+                        <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--oc-text-muted)]">
+                          يمكنك إضافة عقدة مخصصة أو ربط خادم MCP خاص بك مباشرة من تبويب المطورين.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setFilter('developer')}
+                          className="mt-4 inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--oc-accent)] px-3.5 text-[12px] font-medium text-white hover:bg-[var(--oc-accent-hover)]"
+                        >
+                          <Plus size={13} />
+                          <span>إضافة عقدة أو خادم MCP</span>
+                        </button>
+                      </>
+                    )}
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-2">

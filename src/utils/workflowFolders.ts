@@ -1,6 +1,6 @@
 /**
  * @file src/utils/workflowFolders.ts
- * @description Pure domain helpers for organizing OpenClaw workflows into folders,
+ * @description Pure domain helpers for organizing Axoz workflows into folders,
  * exporting folder bundles, and importing full folders (bundle JSON or local directory).
  */
 
@@ -13,6 +13,7 @@ import type {
 } from '../types/automation';
 import { validateWorkflowDocumentJson } from '../engine/dagRunner';
 
+// Format string preserved for compatibility with the underlying OpenClaw bundle schema.
 export const FOLDER_BUNDLE_FORMAT = 'openclaw.folder.bundle.v1' as const;
 
 export const FOLDER_COLOR_PALETTE = [
@@ -79,7 +80,8 @@ export function groupWorkflowsByFolder(
 }
 
 /**
- * Serializes a folder and all of its workflows into a portable OpenClaw folder bundle.
+ * Serializes a folder and all of its workflows into a portable Axoz folder bundle
+ * (using the underlying OpenClaw-compatible bundle format).
  */
 export function buildFolderBundle(
   folder: Pick<WorkflowFolder, 'id' | 'name' | 'color'>,
@@ -135,7 +137,7 @@ function normalizeWorkflowCandidate(
 
 /**
  * Parses a pasted or uploaded JSON string representing:
- *  - An OpenClaw folder bundle (`openclaw.folder.bundle.v1`)
+ *  - An Axoz / OpenClaw-compatible folder bundle (`openclaw.folder.bundle.v1`)
  *  - A raw JSON array of workflows
  *  - A single workflow JSON document (wrapped cleanly into a folder)
  */
@@ -156,7 +158,7 @@ export function parseFolderBundleJson(
     };
   }
 
-  // Case 1: Official OpenClaw folder bundle
+  // Case 1: Official Axoz / OpenClaw-compatible folder bundle
   if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
     const obj = parsed as Record<string, unknown>;
     if (Array.isArray(obj.workflows)) {
@@ -270,7 +272,7 @@ export function parseUploadedDirectoryFiles(
       continue;
     }
 
-    // Check if the file itself is an OpenClaw folder bundle
+    // Check if the file itself is an Axoz / OpenClaw-compatible folder bundle
     const bundleCheck = parseFolderBundleJson(file.content, inferredName);
     if (bundleCheck.ok && bundleCheck.workflows.length > 1) {
       workflows.push(...bundleCheck.workflows);

@@ -164,7 +164,7 @@ export const NodeInspectorModal: React.FC = () => {
     [node, catalog]
   );
 
-  if (!inspectedNodeId || !node) return null;
+  if (!inspectedNodeId || !activeWorkflow || !node) return null;
 
   const incomingEdges = activeWorkflow.edges.filter((e) => e.target === node.id);
   let inputJson: Record<string, unknown> = {};

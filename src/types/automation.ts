@@ -1,10 +1,10 @@
 /**
  * @file src/types/automation.ts
- * @description Core domain contracts for `@openclaw/automation`.
+ * @description Core domain contracts for Axoz Automation Studio (backed by OpenClaw host).
  *
  * Phase-2 Backend Integration Note:
- * These types mirror the canonical JSON schema persisted by OpenClaw Control
- * (`/api/automations/*`) and streamed over WebSocket execution channels.
+ * These types mirror the canonical JSON schema persisted by the underlying
+ * OpenClaw Control backend (`/api/automations/*`) and streamed over WebSocket channels.
  * Keep changes backwards-compatible with server-side validators.
  */
 
@@ -62,7 +62,7 @@ export interface NodeOutputPort {
  * Node blueprint registered in the unified Automation Catalog.
  * Sources:
  *   1. `core`      — Built-in studio nodes (triggers, logic, HTTP, code, AI)
- *   2. `extension` — Dynamically adapted from OpenClaw Marketplace extensions
+ *   2. `extension` — Dynamically adapted from Axoz Marketplace extensions (OpenClaw registry)
  *   3. `mcp`       — Dynamically adapted from connected MCP server tools
  */
 export interface NodeDefinition {
@@ -146,6 +146,7 @@ export interface WorkflowFolder {
 }
 
 export interface WorkflowFolderBundle {
+  // Format literal preserved for compatibility with the underlying OpenClaw bundle schema.
   format: 'openclaw.folder.bundle.v1';
   exportedAt: string;
   folder: {
@@ -163,7 +164,7 @@ export interface WorkflowFolderBundle {
 }
 
 /**
- * Canonical Workflow Document exchanged with the OpenClaw backend.
+ * Canonical Workflow Document exchanged with the underlying OpenClaw backend.
  * Phase-2 API: GET /api/automations, POST /api/automations
  */
 export interface WorkflowDocument {
@@ -179,7 +180,7 @@ export interface WorkflowDocument {
   edges: WorkflowEdgeDTO[];
   /** Optional parent folder identifier for workspace organization. */
   folderId?: string | null;
-  /** Optional default OpenClaw agent bound to this workflow. */
+  /** Optional default agent bound to this workflow (OpenClaw host agent ID). */
   defaultAgentId?: string;
 }
 
@@ -211,8 +212,8 @@ export interface ExecutionRunRecord {
 }
 
 /**
- * OpenClaw Agent registered in the host environment.
- * Phase-2 API: GET /api/openclaw/agents
+ * Underlying OpenClaw Agent contract registered in the host environment.
+ * Phase-2 API: GET /api/openclaw/agents (OpenClaw runtime endpoint)
  */
 export interface OpenClawAgent {
   id: string;
@@ -226,7 +227,7 @@ export interface OpenClawAgent {
   available: boolean;
   /** Optional custom tools/MCP servers attached to this agent. */
   attachedMcpIds?: string[];
-  /** Optional agent persona key mapped on OpenClaw backend. */
+  /** Agent persona key mapped on the underlying OpenClaw backend. */
   runtimeKey: string;
 }
 

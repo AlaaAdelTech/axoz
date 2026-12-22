@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useAutomationStore } from '../../store/useAutomationStore';
 
+// localStorage key retained for compatibility with existing OpenClaw host layouts.
 const CONSOLE_PREFS_KEY = 'openclaw.automation.consoleLayout.v1';
 
 interface ConsoleLayoutPrefs {

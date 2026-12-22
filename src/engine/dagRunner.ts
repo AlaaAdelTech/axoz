@@ -4,7 +4,7 @@
  *
  * Phase-2 Integration Note:
  * When `hostBridge.executeNodeBackend` is wired, each node executes remotely
- * on OpenClaw Control workers and streams `onStepComplete` updates via WebSocket.
+ * on the underlying OpenClaw Control workers and streams `onStepComplete` updates via WebSocket.
  */
 
 import type {

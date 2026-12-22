@@ -16,7 +16,7 @@ import { NodeIcon } from '../common/NodeIcon';
 
 /**
  * Global Command Palette (`⌘K`).
- * Fully adapted to `--oc-*` theme variables across all 6 OpenClaw themes.
+ * Fully adapted to `--oc-*` theme variables across all 6 Axoz themes (tokens preserved from OpenClaw base).
  */
 export const CommandPaletteModal: React.FC = () => {
   const isOpen = useAutomationStore((s) => s.isCommandPaletteOpen);

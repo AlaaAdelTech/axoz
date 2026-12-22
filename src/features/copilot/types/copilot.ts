@@ -1,9 +1,9 @@
 /**
  * @file src/features/copilot/types/copilot.ts
- * @description Canonical contracts for the modular OpenClaw AI Copilot chat.
+ * @description Canonical contracts for the modular Axoz AI Copilot chat.
  *
  * Phase-2 Integration Note:
- * Wire `CopilotBackendAdapter.streamTurn()` to OpenClaw's real agent runtime
+ * Wire `CopilotBackendAdapter.streamTurn()` to the underlying OpenClaw agent runtime
  * (e.g. `POST /api/openclaw/agents/:agentId/chat` via SSE/WebSocket).
  */
 
@@ -73,7 +73,7 @@ export interface CopilotTurnPlan {
 }
 
 /**
- * Adapter interface implemented by the OpenClaw backend in Phase-2.
+ * Adapter interface implemented by the underlying OpenClaw backend in Phase-2.
  */
 export interface CopilotBackendAdapter {
   planTurn: (req: CopilotTurnRequest) => Promise<CopilotTurnPlan>;

@@ -3,9 +3,9 @@
  * @description Phase-1 frontend planner that translates user prompts into
  * structured step-by-step workflow graph mutations with calibrated thinking traces.
  *
- * Phase-2 Integration Note:
+ * Phase-2 Integration Note (OpenClaw Host):
  * Replace `defaultCopilotAdapter.planTurn` with an SSE/WebSocket call to the
- * selected OpenClaw agent (`req.agent.runtimeKey`), forwarding `req.thinkingLevel`.
+ * underlying OpenClaw agent runtime (`req.agent.runtimeKey`), forwarding `req.thinkingLevel`.
  */
 
 import type {
@@ -43,7 +43,7 @@ function buildReasoningTrace(
   const detailLine = plannedLabels.length
     ? `• ترتيب الخطوات وفق الاعتمادية: ${plannedLabels.join(' ← ')}.\n• التحقق من عدم وجود حلقات مغلقة وضبط معاملات الربط التلقائي.`
     : '• تقييم نقاط الموثوقية (Retry / Timeout) وإمكانية تقليل زمن الاستجابة.';
-  return `• تحليل معمّق للطلب بواسطة "${agentName}" (مستوى تفكير: مرتفع).\n• مسح مخطط "${workflowName}" (${nodeCount} عقد قائمة) والتحقق من المسارات الحرجة.\n${detailLine}\n• مطابقة المخرجات مع معايير بنية OpenClaw Control.`;
+  return `• تحليل معمّق للطلب بواسطة "${agentName}" (مستوى تفكير: مرتفع).\n• مسح مخطط "${workflowName}" (${nodeCount} عقد قائمة) والتحقق من المسارات الحرجة.\n${detailLine}\n• مطابقة المخرجات مع معايير بنية Axoz.`;
 }
 
 export const defaultCopilotAdapter: CopilotBackendAdapter = {
@@ -75,7 +75,7 @@ export const defaultCopilotAdapter: CopilotBackendAdapter = {
         .map((n) => n.data.label)
         .join(' ← ');
       return {
-        replyText: `بصفتي "${req.agent.name}" (${req.agent.role}): يحتوي التدفق الحالي "${req.workflow.name}" على ${activeNodesCount} عقد و${req.workflow.edges.length} روابط (${nodeNames}). يُوصى بتفعيل خيار Retry للعقد الخارجية مثل HTTP وSlack لضمان الموثوقية عند ربط محرك OpenClaw الخلفي.`,
+        replyText: `بصفتي "${req.agent.name}" (${req.agent.role}): يحتوي التدفق الحالي "${req.workflow.name}" على ${activeNodesCount} عقد و${req.workflow.edges.length} روابط (${nodeNames}). يُوصى بتفعيل خيار Retry للعقد الخارجية مثل HTTP وSlack لضمان الموثوقية داخل محرك Axoz.`,
         summaryTitle: 'تحليل التدفق الحالي',
         mode: 'advise',
         reasoningTrace: buildReasoningTrace(

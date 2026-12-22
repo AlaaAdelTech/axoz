@@ -60,7 +60,7 @@ export const AutomationNode: React.FC<AutomationNodeComponentProps> = ({
   const handleQuickAppend = (sourceHandle: string) => {
     const httpDef = catalog.find((c) => c.type === 'httpRequest') ?? catalog[0];
     if (!httpDef) return;
-    const activeNodes = useAutomationStore.getState().getActiveWorkflow().nodes;
+    const activeNodes = useAutomationStore.getState().getActiveWorkflow()?.nodes ?? [];
     const current = activeNodes.find((n) => n.id === id);
     const nextX = (current?.position.x ?? 100) + 320;
     const nextY = (current?.position.y ?? 140) + (sourceHandle === 'false' ? 95 : 0);
@@ -215,7 +215,7 @@ export const AutomationNode: React.FC<AutomationNodeComponentProps> = ({
               {def?.source === 'mcp'
                 ? 'MCP Tool'
                 : def?.source === 'extension'
-                ? 'OpenClaw Ext'
+                ? 'Axoz Ext'
                 : def?.source === 'custom'
                 ? 'Dev Node'
                 : 'Core'}

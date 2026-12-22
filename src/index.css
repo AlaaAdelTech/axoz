@@ -5,10 +5,10 @@
 
 /*
  * ============================================================================
- * OpenClaw Automation Studio — Host-Adaptive Theme Token Architecture
+ * Axoz Automation Studio — Host-Adaptive Theme Token Architecture
  * ============================================================================
- * Default theme (`openclaw`) literally matches the canonical OpenClaw Control
- * CSS tokens from `openclaw-automation.css`:
+ * Default theme selector (`data-oc-theme="openclaw"`) and `--oc-*` custom properties
+ * are preserved for compatibility with the underlying OpenClaw Control base tokens:
  *   canvas #1f1f1f | panel #252525 | elevated #2c2c2c | hover #323232
  *   subtle #2f2f2f | strong #404040 | text #ececec | accent #14866d / #2dd4bf
  *
@@ -28,7 +28,7 @@
   }
 }
 
-/* DEFAULT THEME: Literal OpenClaw Control Identity */
+/* DEFAULT THEME: Axoz Identity (selector "openclaw" preserved for underlying OpenClaw host compatibility) */
 .oc-auto-root,
 .oc-auto-root[data-oc-theme="openclaw"] {
   --oc-bg-canvas: #1f1f1f;
@@ -79,7 +79,7 @@
   --oc-shadow-md: 0 10px 28px rgba(0, 0, 0, 0.46);
 }
 
-/* Theme 3: OpenClaw Teal Slate */
+/* Theme 3: Axoz Teal Slate */
 .oc-auto-root[data-oc-theme="slate"] {
   --oc-bg-canvas: #141920;
   --oc-bg-panel: #1b222c;

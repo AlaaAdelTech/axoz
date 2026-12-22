@@ -1,9 +1,9 @@
 /**
  * @file src/store/useAutomationStore.ts
- * @description Centralized Zustand store for `@openclaw/automation` with:
+ * @description Centralized Zustand store for Axoz Automation Studio (built on the OpenClaw host contract) with:
  *   - Multi-workflow management + localStorage persistence
  *   - 30-step Undo/Redo snapshot history
- *   - Unified dynamic Node Registry (Core + OpenClaw Extensions + MCP Tools)
+ *   - Unified dynamic Node Registry (Core + Axoz Extensions + MCP Tools)
  *   - Live Execution Monitor & Step Replay state
  *   - UI modal/drawer/selection coordination
  */
@@ -26,11 +26,11 @@ import {
 import type { ParsedImportedWorkflow } from '../utils/workflowFolders';
 import {
   createStandaloneHostBridge,
+  ensureCleanStart,
   loadPersistedWorkflows,
   persistAllWorkflows,
   type OpenClawHostBridge,
 } from '../adapters/openclawHostBridge';
-import { SEED_WORKFLOWS } from '../data/seedWorkflows';
 import { buildUnifiedNodeCatalog, getNodeDefinition } from '../registry/nodeRegistry';
 import { autoLayoutWorkflow } from '../engine/dagLayout';
 import { runDagSimulation } from '../engine/dagRunner';
@@ -40,14 +40,19 @@ interface GraphSnapshot {
   edges: WorkflowEdgeDTO[];
 }
 
+// Theme identifier type & 'openclaw' default key are preserved for OpenClaw host CSS/token compatibility.
 export type OpenClawThemeMode = 'openclaw' | 'obsidian' | 'slate' | 'midnight' | 'nord' | 'light';
 export type CopilotDockMode = 'left' | 'right' | 'floating';
 export type LayoutDirection = 'LR' | 'TB';
 
+// localStorage keys retained for compatibility with existing OpenClaw host deployments.
 const PREFS_STORAGE_KEY = 'openclaw.automation.prefs.v2';
 const CUSTOM_NODES_STORAGE_KEY = 'openclaw.automation.customNodes.v1';
 const CUSTOM_MCP_STORAGE_KEY = 'openclaw.automation.customMcp.v1';
 const FOLDERS_STORAGE_KEY = 'openclaw.automation.folders.v1';
+
+// Run once before initial storage reads to purge legacy pre-seeded demo records.
+ensureCleanStart();
 
 interface StudioPrefs {
   themeMode: OpenClawThemeMode;
@@ -58,7 +63,7 @@ interface StudioPrefs {
 }
 
 const DEFAULT_PREFS: StudioPrefs = {
-  themeMode: 'openclaw',
+  themeMode: 'openclaw', // Underlying OpenClaw default token set displayed as "Axoz (الافتراضية)"
   copilotDock: 'left',
   copilotWidth: 368,
   copilotCollapsed: false,
@@ -184,7 +189,7 @@ export interface AutomationState {
   future: GraphSnapshot[];
   clipboardNode: WorkflowNodeDTO | null;
 
-  // Dynamic OpenClaw Host Data
+  // Dynamic host data sourced from the underlying OpenClaw Host Bridge
   agents: OpenClawAgent[];
   extensions: MarketplaceExtension[];
   mcpServers: McpServerDefinition[];
@@ -223,7 +228,7 @@ export interface AutomationState {
 
   // Actions
   init: (customBridge?: OpenClawHostBridge) => Promise<void>;
-  getActiveWorkflow: () => WorkflowDocument;
+  getActiveWorkflow: () => WorkflowDocument | undefined;
   setActiveWorkflow: (id: string) => void;
   createWorkflow: (name?: string, folderId?: string | null) => void;
   duplicateWorkflow: (id: string) => void;
@@ -322,14 +327,14 @@ function cloneGraph(wf: WorkflowDocument): GraphSnapshot {
 
 function makeInitialWorkflows(): WorkflowDocument[] {
   const persisted = typeof window !== 'undefined' ? loadPersistedWorkflows() : null;
-  return persisted ?? SEED_WORKFLOWS;
+  return persisted ?? [];
 }
 
 export const useAutomationStore = create<AutomationState>((set, get) => ({
   hostBridge: createStandaloneHostBridge(),
-  workflows: SEED_WORKFLOWS,
+  workflows: [],
   folders: loadWorkflowFolders(),
-  activeWorkflowId: SEED_WORKFLOWS[0].id,
+  activeWorkflowId: '',
   past: [],
   future: [],
   clipboardNode: null,
@@ -370,7 +375,7 @@ export const useAutomationStore = create<AutomationState>((set, get) => ({
 
   async init(customBridge) {
     const bridge = customBridge ?? createStandaloneHostBridge();
-    const initialWorkflows = customBridge ? SEED_WORKFLOWS : makeInitialWorkflows();
+    const initialWorkflows = customBridge ? [] : makeInitialWorkflows();
 
     const [agents, extensions, hostMcpServers] = await Promise.all([
       bridge.getAgents(),
@@ -385,7 +390,7 @@ export const useAutomationStore = create<AutomationState>((set, get) => ({
     set({
       hostBridge: bridge,
       workflows: initialWorkflows,
-      activeWorkflowId: initialWorkflows[0]?.id ?? SEED_WORKFLOWS[0].id,
+      activeWorkflowId: initialWorkflows[0]?.id ?? '',
       agents,
       extensions,
       mcpServers,
@@ -412,27 +417,16 @@ export const useAutomationStore = create<AutomationState>((set, get) => ({
   createWorkflow(name, folderId = null) {
     const now = new Date().toISOString();
     const id = `wf_${Date.now().toString(36)}`;
-    const triggerNode: WorkflowNodeDTO = {
-      id: `n_${Date.now().toString(36)}`,
-      type: 'automationNode',
-      position: { x: 140, y: 180 },
-      data: {
-        label: 'Webhook Trigger',
-        nodeType: 'webhookTrigger',
-        params: { path: `/hooks/${id}`, method: 'POST', authMode: 'bearer' },
-        settings: { ...DEFAULT_NODE_SETTINGS },
-      },
-    };
     const nextWf: WorkflowDocument = {
       id,
       name: name?.trim() || `تدفق جديد ${get().workflows.length + 1}`,
-      description: 'تدفق أتمتة جديد داخل OpenClaw Studio.',
+      description: '',
       active: false,
       version: 1,
-      tags: ['مسودة'],
+      tags: [],
       createdAt: now,
       updatedAt: now,
-      nodes: [triggerNode],
+      nodes: [],
       edges: [],
       folderId: folderId ?? null,
       defaultAgentId: get().agents[0]?.id,
@@ -469,26 +463,24 @@ export const useAutomationStore = create<AutomationState>((set, get) => ({
 
   deleteWorkflow(id) {
     const { workflows, activeWorkflowId } = get();
-    if (workflows.length <= 1) {
-      get().showToast('لا يمكن حذف آخر تدفق متاح', 'error');
-      return;
-    }
     const nextList = workflows.filter((w) => w.id !== id);
     persistAllWorkflows(nextList);
     set({
       workflows: nextList,
-      activeWorkflowId: activeWorkflowId === id ? nextList[0].id : activeWorkflowId,
+      activeWorkflowId: activeWorkflowId === id ? (nextList[0]?.id ?? '') : activeWorkflowId,
       past: [],
       future: [],
       inspectedNodeId: null,
+      focusedStepNodeId: null,
     });
     get().showToast('تم حذف التدفق', 'info');
   },
 
   renameActiveWorkflow(name) {
-    const activeId = get().activeWorkflowId;
+    const active = get().getActiveWorkflow();
+    if (!active) return;
     const nextList = get().workflows.map((w) =>
-      w.id === activeId ? { ...w, name, updatedAt: new Date().toISOString() } : w
+      w.id === active.id ? { ...w, name, updatedAt: new Date().toISOString() } : w
     );
     persistAllWorkflows(nextList);
     set({ workflows: nextList });
@@ -496,6 +488,10 @@ export const useAutomationStore = create<AutomationState>((set, get) => ({
 
   toggleActiveWorkflowEnabled() {
     const active = get().getActiveWorkflow();
+    if (!active) {
+      get().showToast('أنشئ تدفقاً أولاً', 'info');
+      return;
+    }
     const nextState = !active.active;
     const nextList = get().workflows.map((w) =>
       w.id === active.id
@@ -512,6 +508,10 @@ export const useAutomationStore = create<AutomationState>((set, get) => ({
 
   async saveActiveWorkflow() {
     const active = get().getActiveWorkflow();
+    if (!active) {
+      get().showToast('لا يوجد تدفق نشط للحفظ', 'info');
+      return;
+    }
     const result = await get().hostBridge.onSaveWorkflow(active);
     if (result.ok) {
       const nextList = get().workflows.map((w) =>
@@ -526,12 +526,13 @@ export const useAutomationStore = create<AutomationState>((set, get) => ({
 
   importWorkflowJson(name, nodes, edges, options) {
     const now = new Date().toISOString();
-    if (options?.createNew) {
+    const active = get().getActiveWorkflow();
+    if (options?.createNew || !active) {
       const id = `wf_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
       const nextWf: WorkflowDocument = {
         id,
         name: name?.trim() || `تدفق مستورد ${get().workflows.length + 1}`,
-        description: 'تدفق مستورد داخل OpenClaw Studio.',
+        description: '',
         active: false,
         version: 1,
         tags: ['مستورد'],
@@ -539,7 +540,7 @@ export const useAutomationStore = create<AutomationState>((set, get) => ({
         updatedAt: now,
         nodes,
         edges,
-        folderId: options.folderId ?? null,
+        folderId: options?.folderId ?? null,
         defaultAgentId: get().agents[0]?.id,
       };
       const nextList = [nextWf, ...get().workflows];
@@ -551,13 +552,12 @@ export const useAutomationStore = create<AutomationState>((set, get) => ({
         future: [],
         inspectedNodeId: null,
       });
-      get().showToast(`تم استيراد "${nextWf.name}" كـتدفق جديد`, 'success');
+      get().showToast(`تم استيراد "${nextWf.name}" كتدفق جديد`, 'success');
       return;
     }
     get().pushSnapshot();
-    const activeId = get().activeWorkflowId;
     const nextList = get().workflows.map((w) =>
-      w.id === activeId
+      w.id === active.id
         ? {
             ...w,
             name: name ?? w.name,
@@ -695,14 +695,15 @@ export const useAutomationStore = create<AutomationState>((set, get) => ({
 
   pushSnapshot() {
     const active = get().getActiveWorkflow();
+    if (!active) return;
     const nextPast = [...get().past, cloneGraph(active)].slice(-MAX_HISTORY);
     set({ past: nextPast, future: [] });
   },
 
   undo() {
     const { past, future, activeWorkflowId, workflows } = get();
-    if (past.length === 0) return;
     const current = get().getActiveWorkflow();
+    if (past.length === 0 || !current) return;
     const previous = past[past.length - 1];
     const nextList = workflows.map((w) =>
       w.id === activeWorkflowId
@@ -719,8 +720,8 @@ export const useAutomationStore = create<AutomationState>((set, get) => ({
 
   redo() {
     const { past, future, activeWorkflowId, workflows } = get();
-    if (future.length === 0) return;
     const current = get().getActiveWorkflow();
+    if (future.length === 0 || !current) return;
     const nextSnap = future[0];
     const nextList = workflows.map((w) =>
       w.id === activeWorkflowId
@@ -736,28 +737,34 @@ export const useAutomationStore = create<AutomationState>((set, get) => ({
   },
 
   setNodes(nodes, recordHistory = false) {
+    const active = get().getActiveWorkflow();
+    if (!active) return;
     if (recordHistory) get().pushSnapshot();
-    const activeId = get().activeWorkflowId;
     const nextList = get().workflows.map((w) =>
-      w.id === activeId ? { ...w, nodes } : w
+      w.id === active.id ? { ...w, nodes } : w
     );
     persistAllWorkflows(nextList);
     set({ workflows: nextList });
   },
 
   setEdges(edges, recordHistory = false) {
+    const active = get().getActiveWorkflow();
+    if (!active) return;
     if (recordHistory) get().pushSnapshot();
-    const activeId = get().activeWorkflowId;
     const nextList = get().workflows.map((w) =>
-      w.id === activeId ? { ...w, edges } : w
+      w.id === active.id ? { ...w, edges } : w
     );
     persistAllWorkflows(nextList);
     set({ workflows: nextList });
   },
 
   addNodeFromDef(def, position, connectFrom) {
+    let active = get().getActiveWorkflow();
+    if (!active) {
+      get().createWorkflow();
+      active = get().getActiveWorkflow()!;
+    }
     get().pushSnapshot();
-    const active = get().getActiveWorkflow();
     const count = active.nodes.filter((n) => n.type !== 'stickyNote').length;
     const fallbackPos = {
       x: 160 + (count % 5) * 260,
@@ -809,8 +816,12 @@ export const useAutomationStore = create<AutomationState>((set, get) => ({
   },
 
   addStickyNote(position) {
+    let active = get().getActiveWorkflow();
+    if (!active) {
+      get().createWorkflow();
+      active = get().getActiveWorkflow()!;
+    }
     get().pushSnapshot();
-    const active = get().getActiveWorkflow();
     const existingNotes = active.nodes.filter((n) => n.type === 'stickyNote').length;
     const flowNodes = active.nodes.filter((n) => n.type !== 'stickyNote');
     const minY = flowNodes.length > 0 ? Math.min(...flowNodes.map((n) => n.position.y)) : 140;
@@ -877,8 +888,8 @@ export const useAutomationStore = create<AutomationState>((set, get) => ({
 
   duplicateNode(nodeId) {
     const active = get().getActiveWorkflow();
-    const src = active.nodes.find((n) => n.id === nodeId);
-    if (!src) return;
+    const src = active?.nodes.find((n) => n.id === nodeId);
+    if (!active || !src) return;
     get().pushSnapshot();
     const copy: WorkflowNodeDTO = {
       ...JSON.parse(JSON.stringify(src)),
@@ -899,7 +910,7 @@ export const useAutomationStore = create<AutomationState>((set, get) => ({
   },
 
   copyNode(nodeId) {
-    const src = get().getActiveWorkflow().nodes.find((n) => n.id === nodeId);
+    const src = get().getActiveWorkflow()?.nodes.find((n) => n.id === nodeId);
     if (!src) return;
     set({ clipboardNode: JSON.parse(JSON.stringify(src)) });
     get().showToast('تم نسخ العقدة للحافظة', 'info');
@@ -907,9 +918,9 @@ export const useAutomationStore = create<AutomationState>((set, get) => ({
 
   pasteNode() {
     const clip = get().clipboardNode;
-    if (!clip) return;
-    get().pushSnapshot();
     const active = get().getActiveWorkflow();
+    if (!clip || !active) return;
+    get().pushSnapshot();
     const pasted: WorkflowNodeDTO = {
       ...JSON.parse(JSON.stringify(clip)),
       id: `n_${Date.now().toString(36)}`,
@@ -938,8 +949,8 @@ export const useAutomationStore = create<AutomationState>((set, get) => ({
 
   insertNodeBetweenEdge(edgeId, def) {
     const active = get().getActiveWorkflow();
-    const edge = active.edges.find((e) => e.id === edgeId);
-    if (!edge) return;
+    const edge = active?.edges.find((e) => e.id === edgeId);
+    if (!active || !edge) return;
     const src = active.nodes.find((n) => n.id === edge.source);
     const tgt = active.nodes.find((n) => n.id === edge.target);
     if (!src || !tgt) return;
@@ -991,6 +1002,7 @@ export const useAutomationStore = create<AutomationState>((set, get) => ({
 
   applyAutoLayout(direction = 'LR') {
     const active = get().getActiveWorkflow();
+    if (!active) return;
     get().pushSnapshot();
     const laidOut = autoLayoutWorkflow(active.nodes, active.edges, direction);
     const nextList = get().workflows.map((w) =>
@@ -1104,7 +1116,7 @@ export const useAutomationStore = create<AutomationState>((set, get) => ({
   async runWorkflow(trigger = 'manual') {
     if (get().isExecuting) return;
     const active = get().getActiveWorkflow();
-    if (active.nodes.filter((n) => n.type !== 'stickyNote').length === 0) {
+    if (!active || active.nodes.filter((n) => n.type !== 'stickyNote').length === 0) {
       get().showToast('أضف عقدة واحدة على الأقل قبل التشغيل', 'error');
       return;
     }
@@ -1211,8 +1223,8 @@ export const useAutomationStore = create<AutomationState>((set, get) => ({
 
   async testSingleNode(nodeId) {
     const active = get().getActiveWorkflow();
-    const node = active.nodes.find((n) => n.id === nodeId);
-    if (!node) return;
+    const node = active?.nodes.find((n) => n.id === nodeId);
+    if (!active || !node) return;
     get().updateNodeData(nodeId, { runtimeStatus: 'running' });
 
     const incoming = active.edges.filter((e) => e.target === nodeId);

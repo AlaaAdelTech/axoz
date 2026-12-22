@@ -1,17 +1,17 @@
 /**
  * @file src/adapters/openclawHostBridge.ts
- * @description Host Integration Adapter (`OpenClawHostBridge`).
+ * @description OpenClaw Host Integration Adapter (`OpenClawHostBridge`).
  *
- * This interface is the single integration boundary between the frontend
- * `@openclaw/automation` module and the parent OpenClaw Control runtime.
+ * This interface specifically binds the Axoz frontend studio to the underlying
+ * OpenClaw Control runtime/engine.
  *
  * Phase-1 (Current — Frontend Only):
  *   Uses `createStandaloneHostBridge()` backed by localStorage & deterministic
  *   frontend simulation runners.
  *
  * Phase-2 (Backend Integration):
- *   OpenClaw Control mounts `<AutomationStudio hostBridge={...} />` and passes
- *   real RPC/HTTP/WebSocket implementations without modifying any UI component.
+ *   The underlying OpenClaw Control host mounts `<AutomationStudio hostBridge={...} />`
+ *   and passes real RPC/HTTP/WebSocket implementations without modifying any UI component.
  *
  * @example
  * ```tsx
@@ -96,6 +96,7 @@ export interface OpenClawHostBridge {
   onToggleMcpServer?: (serverId: string, connected: boolean) => Promise<void>;
 }
 
+// localStorage keys retained for compatibility with the underlying OpenClaw host runtime.
 const STORAGE_KEYS = {
   workflows: 'openclaw.automation.workflows.v1',
   extensions: 'openclaw.automation.installed_extensions.v1',
@@ -200,12 +201,35 @@ export function createStandaloneHostBridge(): OpenClawHostBridge {
   };
 }
 
+export function ensureCleanStart(): void {
+  if (typeof window === 'undefined') return;
+  const marker = 'axoz.clean_start.v1';
+  try {
+    if (window.localStorage.getItem(marker) === '1') return;
+    const legacyKeys = [
+      STORAGE_KEYS.workflows,
+      STORAGE_KEYS.extensions,
+      STORAGE_KEYS.mcpServers,
+      'openclaw.automation.folders.v1',
+      'openclaw.automation.sessions.v1',
+      'openclaw.automation.customNodes.v1',
+      'openclaw.automation.customMcp.v1',
+    ];
+    for (const key of legacyKeys) {
+      window.localStorage.removeItem(key);
+    }
+    window.localStorage.setItem(marker, '1');
+  } catch {
+    // Ignore storage quota/sandbox errors
+  }
+}
+
 export function loadPersistedWorkflows(): WorkflowDocument[] | null {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEYS.workflows);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : null;
+    return Array.isArray(parsed) ? parsed : null;
   } catch {
     return null;
   }

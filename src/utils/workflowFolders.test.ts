@@ -66,7 +66,7 @@ describe('workflowFolders utilities', () => {
     assert.deepEqual(grouped.ungrouped.map((w) => w.id), ['w2', 'w3']);
   });
 
-  it('builds and parses an OpenClaw folder bundle cleanly', () => {
+  it('builds and parses an Axoz folder bundle cleanly', () => {
     const wfs = [makeWf('w1', 'Lead Flow', 'fld_sales'), makeWf('w2', 'Other', null)];
     const bundle = buildFolderBundle(sampleFolder, wfs);
     assert.equal(bundle.format, FOLDER_BUNDLE_FORMAT);

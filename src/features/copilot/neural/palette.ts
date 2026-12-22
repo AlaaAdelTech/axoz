@@ -60,7 +60,7 @@ export function mixRgb(
 /**
  * Theme-adaptive Obsidian-Voronoi & Luminous Axon Conduit palette.
  * Echoes the dramatic dark cracked-obsidian monoliths & bright platinum-white
- * rods while adapting gracefully across all 6 OpenClaw / Axoz themes (incl. Light).
+ * rods while adapting gracefully across all 6 Axoz themes (incl. Light).
  */
 export function resolveIsoPalette(anchorEl?: Element | null): IsoPalette {
   const root =
@@ -91,6 +91,7 @@ export function resolveIsoPalette(anchorEl?: Element | null): IsoPalette {
   }
 
   const cs = window.getComputedStyle(root);
+  // Default selector 'openclaw' is preserved for underlying OpenClaw theme token compatibility.
   const themeAttr = root.getAttribute('data-oc-theme') ?? 'openclaw';
   const bgPanelRgb = parseColorToRgb(cs.getPropertyValue('--oc-bg-panel'), [37, 37, 37]);
   const isLight = themeAttr === 'light' || luminance(bgPanelRgb) > 0.65;

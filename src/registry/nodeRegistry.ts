@@ -2,7 +2,7 @@
  * @file src/registry/nodeRegistry.ts
  * @description Unified Node Registry merging:
  *   1. Core built-in automation nodes
- *   2. Installed OpenClaw Marketplace extensions
+ *   2. Installed Axoz Marketplace extensions (backed by OpenClaw host registry)
  *   3. Connected MCP Server tools
  *
  * Phase-2 Integration Note:
@@ -101,6 +101,7 @@ export const CORE_NODE_DEFINITIONS: NodeDefinition[] = [
         { label: 'PATCH', value: 'PATCH' },
         { label: 'DELETE', value: 'DELETE' },
       ]},
+      // Default placeholder endpoint pointing to the underlying OpenClaw API host.
       { key: 'url', label: 'الرابط (URL)', type: 'string', defaultValue: 'https://api.openclaw.dev/v1/enrich', required: true, supportsExpression: true },
       { key: 'headers', label: 'Headers (JSON)', type: 'json', defaultValue: '{\n  "Content-Type": "application/json"\n}' },
       { key: 'body', label: 'Body (JSON)', type: 'json', defaultValue: '{\n  "orderId": "{{ $json.orderId }}"\n}', supportsExpression: true },
@@ -125,8 +126,8 @@ export const CORE_NODE_DEFINITIONS: NodeDefinition[] = [
   },
   {
     type: 'aiAgent',
-    name: 'OpenClaw AI Agent',
-    shortDesc: 'تشغيل وكيل OpenClaw لتحليل البيانات واتخاذ القرار',
+    name: 'Axoz AI Agent',
+    shortDesc: 'تشغيل وكيل Axoz لتحليل البيانات واتخاذ القرار',
     category: 'ai',
     source: 'core',
     icon: 'Bot',
@@ -284,13 +285,13 @@ export const CORE_NODE_DEFINITIONS: NodeDefinition[] = [
         { label: 'دمج مع البيانات السابقة', value: 'merge' },
         { label: 'استبدال كامل', value: 'replace' },
       ]},
-      { key: 'assignments', label: 'تعيين الحقول (JSON)', type: 'json', defaultValue: '{\n  "status": "normalized",\n  "owner": "openclaw-ops"\n}', supportsExpression: true },
+      { key: 'assignments', label: 'تعيين الحقول (JSON)', type: 'json', defaultValue: '{\n  "status": "normalized",\n  "owner": "axoz-ops"\n}', supportsExpression: true },
     ],
     defaultParams: {
       mode: 'merge',
-      assignments: '{\n  "status": "normalized",\n  "owner": "openclaw-ops"\n}',
+      assignments: '{\n  "status": "normalized",\n  "owner": "axoz-ops"\n}',
     },
-    mockOutput: { status: 'normalized', owner: 'openclaw-ops' },
+    mockOutput: { status: 'normalized', owner: 'axoz-ops' },
     version: '2.0',
   },
   {
@@ -438,6 +439,6 @@ export const CATEGORY_LABELS: Record<NodeCategory | 'all', string> = {
   ai: 'وكلاء الذكاء',
   action: 'الإجراءات',
   data: 'تحويل البيانات',
-  extension: 'إضافات OpenClaw',
+  extension: 'إضافات Axoz',
   mcp: 'أدوات MCP',
 };

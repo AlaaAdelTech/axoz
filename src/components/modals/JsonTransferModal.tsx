@@ -77,6 +77,10 @@ export const JsonTransferModal: React.FC = () => {
     setExportFolderId(folders[0]?.id ?? '');
     if (activeWorkflow) {
       setJsonText(JSON.stringify(activeWorkflow, null, 2));
+      setSingleImportMode('replace');
+    } else {
+      setJsonText('');
+      setSingleImportMode('create');
     }
   }, [isOpen, jsonModalMode, jsonModalTargetFolderId, activeWorkflow, folders]);
 
@@ -134,7 +138,7 @@ export const JsonTransferModal: React.FC = () => {
     const bundle = buildFolderBundle(folder, workflows);
     const safeName =
       folder.name.replace(/[^\p{L}\p{N}_-]+/gu, '_').replace(/^_+|_+$/g, '') || 'folder';
-    triggerJsonDownload(`${safeName}.openclaw-folder.json`, JSON.stringify(bundle, null, 2));
+    triggerJsonDownload(`${safeName}.axoz-folder.json`, JSON.stringify(bundle, null, 2));
     showToast(`تم تصدير مجلد "${folder.name}" (${bundle.workflows.length} تدفق)`, 'success');
   };
 
@@ -151,7 +155,8 @@ export const JsonTransferModal: React.FC = () => {
     if (!file) return;
     const text = await file.text();
     setFolderJsonText(text);
-    const fallbackName = file.name.replace(/\.(openclaw-folder\.)?json$/i, '').trim() || 'فولدر مستورد';
+    // Strip both current .axoz-folder.json and legacy OpenClaw .openclaw-folder.json suffixes.
+    const fallbackName = file.name.replace(/\.((?:axoz|openclaw)-folder\.)?json$/i, '').trim() || 'فولدر مستورد';
     const parsed = parseFolderBundleJson(text, fallbackName);
     setFolderPreview(parsed);
     setCustomFolderName(parsed.folderName);
@@ -500,6 +505,7 @@ export const JsonTransferModal: React.FC = () => {
                   setFolderPreview(null);
                   setErrorMsg(null);
                 }}
+                // Note: "openclaw.folder.bundle.v1" is the underlying OpenClaw bundle format identifier.
                 placeholder='{"format": "openclaw.folder.bundle.v1", "folder": {"name": "مبيعات"}, "workflows": [...]}'
                 className="w-full resize-y rounded-xl border border-[var(--oc-border-subtle)] bg-[var(--oc-bg-input)] p-3 font-mono text-[11px] leading-relaxed text-[var(--oc-accent-bright)] placeholder:text-[var(--oc-text-muted)] focus:border-[var(--oc-accent)] focus:outline-none"
               />

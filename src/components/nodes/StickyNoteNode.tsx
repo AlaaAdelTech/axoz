@@ -47,7 +47,7 @@ interface StickyNoteProps extends NodeProps {
 
 /**
  * Architectural collapsible canvas annotation card.
- * Adapts smoothly across all OpenClaw themes and supports one-click collapse/expand.
+ * Adapts smoothly across all Axoz themes and supports one-click collapse/expand.
  */
 export const StickyNoteNode: React.FC<StickyNoteProps> = ({ id, data, selected }) => {
   const updateNodeData = useAutomationStore((s) => s.updateNodeData);

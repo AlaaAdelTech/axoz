@@ -16,10 +16,14 @@ import {
   AlertTriangle,
   Copy,
   Play,
+  Plus,
   Power,
   Settings2,
   Trash2,
+  Upload,
+  Workflow,
 } from 'lucide-react';
+// Types inherited from the underlying OpenClaw host integration contract.
 import type { OpenClawHostBridge } from '../adapters/openclawHostBridge';
 import { useAutomationStore, type OpenClawThemeMode } from '../store/useAutomationStore';
 import { getNodeDefinition } from '../registry/nodeRegistry';
@@ -75,6 +79,8 @@ const StudioCanvasInner: React.FC = () => {
   const undo = useAutomationStore((s) => s.undo);
   const redo = useAutomationStore((s) => s.redo);
   const saveActiveWorkflow = useAutomationStore((s) => s.saveActiveWorkflow);
+  const createWorkflow = useAutomationStore((s) => s.createWorkflow);
+  const openJsonModal = useAutomationStore((s) => s.openJsonModal);
   const setUiFlag = useAutomationStore((s) => s.setUiFlag);
 
   const activeWorkflow = useMemo(
@@ -218,6 +224,7 @@ const StudioCanvasInner: React.FC = () => {
   const onDrop = useCallback(
     (e: React.DragEvent) => {
       e.preventDefault();
+      // Drag-and-drop MIME type preserved to match AddNodeDrawer and the OpenClaw host contract.
       const nodeType = e.dataTransfer.getData('application/openclaw-node');
       if (!nodeType) return;
       const def = getNodeDefinition(nodeType, catalog);
@@ -273,6 +280,59 @@ const StudioCanvasInner: React.FC = () => {
         />
         <BottomRightDeck />
       </ReactFlow>
+
+      {/* Clean Empty Canvas State */}
+      {(!activeWorkflow || rfNodes.length === 0) && (
+        <div
+          dir="rtl"
+          className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-6"
+        >
+          <div className="pointer-events-auto flex max-w-[380px] flex-col items-center rounded-2xl border border-[var(--oc-border-strong)] bg-[var(--oc-bg-panel)]/92 px-6 py-7 text-center shadow-[var(--oc-shadow-lg)] backdrop-blur-md">
+            <div className="mb-3.5 flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--oc-accent-border)] bg-[var(--oc-accent-soft)] text-[var(--oc-accent-bright)]">
+              <Workflow size={22} />
+            </div>
+            <h2 className="text-[15px] font-bold text-[var(--oc-text-primary)]">
+              {!activeWorkflow ? 'لا توجد تدفقات بعد' : 'مساحة العمل فارغة'}
+            </h2>
+            <p className="mt-1.5 text-[12.5px] leading-relaxed text-[var(--oc-text-secondary)]">
+              {!activeWorkflow
+                ? 'ابدأ بإنشاء تدفق أتمتة فارغ جديد أو استورد تدفقاً أو مجلداً جاهزاً بصيغة JSON.'
+                : 'أضف أول عقدة من مكتبة العقد للبدء في بناء مخطط الأتمتة الخاص بك.'}
+            </p>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+              {!activeWorkflow ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => createWorkflow()}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--oc-accent)] px-4 text-[12.5px] font-semibold text-white transition-colors hover:bg-[var(--oc-accent-hover)]"
+                  >
+                    <Plus size={14} />
+                    <span>تدفق جديد</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openJsonModal('workflow')}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--oc-border-strong)] bg-[var(--oc-bg-elevated)] px-3.5 text-[12.5px] font-medium text-[var(--oc-text-primary)] transition-colors hover:border-[var(--oc-accent-border)] hover:text-[var(--oc-accent-bright)]"
+                  >
+                    <Upload size={13} />
+                    <span>استيراد JSON</span>
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setUiFlag('isNodeDrawerOpen', true)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--oc-accent)] px-4 text-[12.5px] font-semibold text-white transition-colors hover:bg-[var(--oc-accent-hover)]"
+                >
+                  <Plus size={14} />
+                  <span>إضافة أول عقدة</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Right-click Node Context Menu */}
       {contextMenu && contextNode && (
@@ -350,14 +410,13 @@ const StudioCanvasInner: React.FC = () => {
 
 export interface AutomationStudioProps {
   /**
-   * Optional OpenClaw Host Integration Adapter.
+   * Optional OpenClaw Host Integration Adapter (underlying runtime powering Axoz).
    * Omit in standalone frontend mode to use the default localStorage adapter.
    */
   hostBridge?: OpenClawHostBridge;
   /**
-   * Optional Host-driven theme mode.
-   * Pass from OpenClaw Control so the automation engine adapts automatically
-   * whenever the parent application switches themes.
+   * Optional Host-driven theme mode (bound to the underlying OpenClaw theme contract).
+   * Pass from the OpenClaw host so Axoz adapts automatically when themes switch.
    */
   theme?: OpenClawThemeMode;
 }

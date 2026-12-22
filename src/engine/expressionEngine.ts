@@ -5,7 +5,7 @@
  *   - `{{ $node["Node Label"].json.field }}`
  *
  * Phase-2 Integration Note:
- * The server-side OpenClaw runner evaluates the identical syntax safely inside
+ * The underlying OpenClaw server-side runner evaluates the identical syntax safely inside
  * an isolated sandbox without `eval`/`new Function`.
  */
 

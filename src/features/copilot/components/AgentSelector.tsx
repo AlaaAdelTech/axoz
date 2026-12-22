@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Bot, Check, Cpu, RefreshCw } from 'lucide-react';
+// Note: OpenClawAgent is the host agent contract from the underlying OpenClaw runtime powering Axoz.
 import type { OpenClawAgent } from '../../../types/automation';
 
 interface AgentSelectorProps {
@@ -11,9 +12,8 @@ interface AgentSelectorProps {
 }
 
 /**
- * Professional OpenClaw Agent Selector.
- * Populated dynamically from `hostBridge.getAgents()` so the user picks among
- * the actual agents configured on their OpenClaw workspace.
+ * Professional Axoz Agent Selector.
+ * Populated dynamically from `hostBridge.getAgents()` (backed by the underlying OpenClaw host runtime).
  */
 export const AgentSelector: React.FC<AgentSelectorProps> = ({
   agents,
@@ -60,7 +60,7 @@ export const AgentSelector: React.FC<AgentSelectorProps> = ({
           data-testid="agent-selector-btn"
           aria-haspopup="listbox"
           aria-expanded={open}
-          aria-label={`تبديل وكيل OpenClaw: الحالي ${activeAgent.name}`}
+          aria-label={`تبديل وكيل Axoz: الحالي ${activeAgent.name}`}
           onClick={() => setOpen((v) => !v)}
           className="group inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12.5px] font-medium text-[var(--oc-text-secondary)] transition-colors hover:bg-[var(--oc-bg-hover)] hover:text-[var(--oc-text-primary)]"
         >
@@ -77,7 +77,7 @@ export const AgentSelector: React.FC<AgentSelectorProps> = ({
           data-testid="agent-selector-btn"
           aria-haspopup="listbox"
           aria-expanded={open}
-          aria-label={`اختيار وكيل OpenClaw: الحالي ${activeAgent.name}`}
+          aria-label={`اختيار وكيل Axoz: الحالي ${activeAgent.name}`}
           onClick={() => setOpen((v) => !v)}
           className="flex items-center gap-2 rounded-lg border border-[var(--oc-border-strong)] bg-[var(--oc-bg-input)] px-2.5 py-1.5 text-right transition-colors hover:border-[var(--oc-accent-border)] hover:bg-[var(--oc-bg-hover)]"
         >
@@ -101,13 +101,13 @@ export const AgentSelector: React.FC<AgentSelectorProps> = ({
       {open && (
         <div
           role="listbox"
-          aria-label="قائمة وكلاء OpenClaw المتاحين"
+          aria-label="قائمة وكلاء Axoz المتاحين"
           className={`oc-animate-in absolute z-[70] w-[308px] overflow-hidden rounded-xl border border-[var(--oc-border-strong)] bg-[var(--oc-bg-elevated)] p-1.5 shadow-[var(--oc-shadow-lg)] ${
             variant === 'switch' ? 'bottom-[calc(100%+8px)] right-0' : 'top-[calc(100%+6px)] right-0'
           }`}
         >
           <div className="px-2.5 py-1.5 text-[10.5px] font-semibold text-[var(--oc-text-muted)]">
-            وكلاء OpenClaw المتاحون
+            وكلاء Axoz المتاحون
           </div>
           <div className="flex flex-col gap-0.5">
             {agents.map((agent) => {
