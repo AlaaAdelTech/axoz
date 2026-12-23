@@ -1,12 +1,7 @@
 /**
  * @file server.ts
- * @description Full-stack Express server for Axoz Customer Service Hub (SaaS).
- *
- * Security model:
- *   - `/api/ui/*`            Operator UI endpoints (including key issuance, scope editing, revocation, marketplace import).
- *   - `/api/v1/*`            Exclusive Agent REST API protected by SHA-256 hashed keys + per-route RBAC scope checks.
- *                            Agents are STRICTLY FORBIDDEN from creating, listing, editing, or deleting API keys.
- *   - `/api/connectors/test` Hardened outbound health-check proxy (blocks loopback, private, metadata, IPv6-mapped hosts).
+ * @description Axoz Hub server — hosts Axoz Official Integrations alongside a hardened,
+ * cached read proxy to the official OpenClaw ClawHub registry (`https://clawhub.ai`).
  */
 
 import 'dotenv/config';
@@ -15,20 +10,16 @@ import dns from 'node:dns/promises';
 import net from 'node:net';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
-import { validateOutboundUrl } from './engine/core/validator.ts';
-import {
-  HttpError,
-  WorkspaceStore,
-  type AgentScope,
-  type AuthenticatedAgent,
-} from './server/workspaceStore.ts';
+import { OFFICIAL_INTEGRATIONS, type HubKind } from './server/officialCatalog.ts';
+import { HubStore, type InstallSource } from './server/hubStore.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
-const CONNECTOR_TEST_TIMEOUT_MS = 8000;
+const CLAWHUB_ORIGIN = 'https://clawhub.ai';
+const UPSTREAM_TIMEOUT_MS = 9000;
+const CACHE_TTL_MS = 60_000;
 
-const workspaceStore = new WorkspaceStore();
-
+const hubStore = new HubStore();
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '256kb' }));
@@ -44,14 +35,29 @@ app.use('/api', (_req, res, next) => {
   next();
 });
 
-function extractApiToken(req: Request): string {
-  const xApiKey = req.header('x-api-key');
-  if (xApiKey && xApiKey.trim()) return xApiKey.trim();
-  const auth = req.header('authorization') || '';
-  if (auth.toLowerCase().startsWith('bearer ')) {
-    return auth.slice(7).trim();
+// Simple bounded in-memory cache for read-only ClawHub registry responses
+const registryCache = new Map<string, { expiresAt: number; data: unknown }>();
+function getCached<T>(key: string): T | null {
+  const entry = registryCache.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    registryCache.delete(key);
+    return null;
   }
-  return '';
+  return entry.data as T;
+}
+function setCached(key: string, data: unknown): void {
+  if (registryCache.size > 120) {
+    const oldest = registryCache.keys().next().value;
+    if (oldest) registryCache.delete(oldest);
+  }
+  registryCache.set(key, { expiresAt: Date.now() + CACHE_TTL_MS, data });
+}
+
+function asyncHandler(fn: (req: Request, res: Response, next: NextFunction) => Promise<void>) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    fn(req, res, next).catch(next);
+  };
 }
 
 function isBlockedIpAddress(ip: string): boolean {
@@ -68,808 +74,804 @@ function isBlockedIpAddress(ip: string): boolean {
   }
   if (version === 6) {
     if (normalized === '::1' || normalized === '::') return true;
-    if (normalized.startsWith('fc') || normalized.startsWith('fd')) return true;
-    if (normalized.startsWith('fe80:')) return true;
+    if (normalized.startsWith('fc') || normalized.startsWith('fd') || normalized.startsWith('fe80:')) return true;
     return false;
   }
   return true;
 }
 
-async function resolveAndValidateTarget(
-  rawUrl: string
-): Promise<{ ok: true; url: URL } | { ok: false; reason: string }> {
-  const check = validateOutboundUrl(rawUrl);
-  if (!check.ok) return check;
-
-  const host = check.url.hostname.replace(/^\[|\]$/g, '');
-  if (net.isIP(host)) {
-    if (isBlockedIpAddress(host)) {
-      return { ok: false, reason: 'Blocked private or loopback IP address.' };
-    }
-    return check;
-  }
-
+async function validatePublicHttpsUrl(rawUrl: string): Promise<{ ok: true; url: URL } | { ok: false; error: string }> {
+  let parsed: URL;
   try {
-    const records = await dns.lookup(host, { all: true, verbatim: true });
-    if (!records.length) {
-      return { ok: false, reason: 'Host could not be resolved.' };
+    parsed = new URL(rawUrl);
+  } catch {
+    return { ok: false, error: 'Invalid URL format.' };
+  }
+  if (parsed.protocol !== 'https:') {
+    return { ok: false, error: 'Only HTTPS manifest URLs are permitted.' };
+  }
+  if (parsed.username || parsed.password) {
+    return { ok: false, error: 'URLs with embedded credentials are not allowed.' };
+  }
+  const hostname = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  if (!hostname || hostname === 'localhost' || hostname.endsWith('.local')) {
+    return { ok: false, error: 'Private or local hosts are blocked.' };
+  }
+  if (net.isIP(hostname)) {
+    if (isBlockedIpAddress(hostname)) {
+      return { ok: false, error: 'Private or loopback IP addresses are blocked.' };
     }
-    for (const record of records) {
-      if (isBlockedIpAddress(record.address)) {
-        return { ok: false, reason: 'Target host resolves to a restricted network address.' };
-      }
+    return { ok: true, url: parsed };
+  }
+  try {
+    const records = await dns.lookup(hostname, { all: true, verbatim: true });
+    if (!records.length || records.some((r) => isBlockedIpAddress(r.address))) {
+      return { ok: false, error: 'Host resolves to a restricted network address.' };
     }
   } catch {
-    return { ok: false, reason: 'Could not resolve target hostname.' };
+    return { ok: false, error: 'Could not resolve target hostname.' };
   }
-
-  return check;
+  return { ok: true, url: parsed };
 }
 
-const DISALLOWED_PROXY_HEADERS = new Set([
-  'host',
-  'content-length',
-  'transfer-encoding',
-  'connection',
-  'cookie',
-  'origin',
-  'referer',
-]);
+async function fetchClawHubJson(pathnameWithQuery: string): Promise<Record<string, unknown>> {
+  const cached = getCached<Record<string, unknown>>(pathnameWithQuery);
+  if (cached) return cached;
 
-function sanitizeProxyHeaders(raw: unknown): Record<string, string> {
-  if (!raw || typeof raw !== 'object') return {};
-  const result: Record<string, string> = {};
-  for (const [key, value] of Object.entries(raw as Record<string, unknown>).slice(0, 16)) {
-    const lower = key.trim().toLowerCase();
-    if (!lower || lower.length > 80) continue;
-    if (DISALLOWED_PROXY_HEADERS.has(lower)) continue;
-    if (!/^[a-z0-9-]+$/.test(lower)) continue;
-    if (typeof value === 'string' && value.length <= 2048 && !/[\r\n]/.test(value)) {
-      result[key.trim()] = value;
+  const target = new URL(pathnameWithQuery, CLAWHUB_ORIGIN);
+  if (target.origin !== CLAWHUB_ORIGIN) {
+    throw new Error('Blocked unexpected upstream origin.');
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+  try {
+    const resp = await fetch(target, {
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': 'AxozHub/1.0 (+https://axoz.ai)',
+      },
+      redirect: 'error',
+      signal: controller.signal,
+    });
+    if (!resp.ok) {
+      const err = new Error(`ClawHub registry responded with HTTP ${resp.status}`);
+      (err as Error & { status?: number }).status = 502;
+      throw err;
+    }
+    const json = (await resp.json()) as Record<string, unknown>;
+    setCached(pathnameWithQuery, json);
+    return json;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const ALLOWED_AVATAR_HOST = (host: string) =>
+  host === 'avatars.githubusercontent.com' ||
+  (host.endsWith('.convex.cloud') && /^[a-z0-9-]+\.convex\.cloud$/i.test(host));
+
+function resolveSafeRegistryIcon(rawIcon: unknown, rawOwnerImage: unknown): string | null {
+  if (typeof rawIcon === 'string' && /^\/api\/v1\/skill-icons\/[a-f0-9]{16,128}$/i.test(rawIcon)) {
+    return `/api/hub/clawhub/icon?path=${encodeURIComponent(rawIcon)}`;
+  }
+  if (typeof rawOwnerImage === 'string' && /^https:\/\//i.test(rawOwnerImage)) {
+    try {
+      const parsed = new URL(rawOwnerImage);
+      if (parsed.protocol === 'https:' && ALLOWED_AVATAR_HOST(parsed.hostname.toLowerCase())) {
+        return `/api/hub/clawhub/avatar?url=${encodeURIComponent(parsed.toString())}`;
+      }
+    } catch {
+      return null;
     }
   }
-  return result;
+  return null;
 }
 
-function asyncHandler(
-  fn: (req: Request, res: Response, next: NextFunction) => Promise<void>
-) {
-  return (req: Request, res: Response, next: NextFunction) => {
-    fn(req, res, next).catch(next);
+function normalizeSkillItem(raw: Record<string, unknown>) {
+  const slug = String(raw.slug || raw.name || '').slice(0, 160);
+  const ownerHandle = String(raw.ownerHandle || 'community').slice(0, 80);
+  const latestVersionObj =
+    raw.latestVersion && typeof raw.latestVersion === 'object'
+      ? (raw.latestVersion as Record<string, unknown>)
+      : null;
+  const tagsObj = raw.tags && typeof raw.tags === 'object' ? (raw.tags as Record<string, unknown>) : null;
+  const stats = raw.stats && typeof raw.stats === 'object' ? (raw.stats as Record<string, unknown>) : {};
+  const rawCategories = Array.isArray(raw.categories) ? raw.categories : [];
+  const safeIcon = resolveSafeRegistryIcon(raw.icon, raw.ownerImage);
+
+  return {
+    id: `clawhub:skill:${ownerHandle}/${slug}`,
+    slug,
+    displayName: String(raw.displayName || slug).slice(0, 160),
+    summary: String(raw.summary || '').slice(0, 500),
+    ownerHandle,
+    categories: rawCategories.filter((c): c is string => typeof c === 'string').slice(0, 4),
+    topics: Array.isArray(raw.topics)
+      ? raw.topics.filter((t): t is string => typeof t === 'string').slice(0, 6)
+      : [],
+    version: String(latestVersionObj?.version || tagsObj?.latest || raw.latestVersion || 'latest').slice(0, 64),
+    license: typeof latestVersionObj?.license === 'string' ? latestVersionObj.license.slice(0, 64) : null,
+    changelog: typeof latestVersionObj?.changelog === 'string' ? latestVersionObj.changelog.slice(0, 1200) : null,
+    stats: {
+      downloads: Number(stats.downloads || 0),
+      installs: Number(stats.installs || 0),
+      stars: Number(stats.stars || 0),
+      versions: Number(stats.versions || 1),
+    },
+    updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : null,
+    iconUrl: safeIcon,
+    kind: 'skill' as HubKind,
+    source: 'clawhub' as const,
+    officialOnClawHub: false,
+    referenceUrl: slug ? `${CLAWHUB_ORIGIN}/${encodeURIComponent(ownerHandle)}/skills/${encodeURIComponent(slug)}` : CLAWHUB_ORIGIN,
+    cliCommand: `clawhub install ${slug}`,
   };
 }
 
-// ── Outbound Connector Connectivity Tester ──────────────────────────────────
-app.post(
-  '/api/connectors/test',
+function normalizePackageItem(raw: Record<string, unknown>) {
+  const name = String(raw.name || raw.slug || '').slice(0, 160);
+  const ownerHandle = String(raw.ownerHandle || 'community').slice(0, 80);
+  const family = String(raw.family || 'code-plugin');
+  const stats = raw.stats && typeof raw.stats === 'object' ? (raw.stats as Record<string, unknown>) : {};
+  const topics = Array.isArray(raw.topics) ? raw.topics.filter((t): t is string => typeof t === 'string') : [];
+  const isMcp = topics.some((t) => t.toLowerCase() === 'mcp') || name.toLowerCase().includes('mcp');
+  const kind: HubKind =
+    family === 'skill' ? 'skill' : isMcp ? 'mcp-server' : 'plugin';
+  const safeIcon = resolveSafeRegistryIcon(raw.icon, raw.ownerImage);
+
+  return {
+    id: `clawhub:pkg:${name}`,
+    slug: name,
+    displayName: String(raw.displayName || name).slice(0, 160),
+    summary: String(raw.summary || '').slice(0, 500),
+    ownerHandle,
+    categories: Array.isArray(raw.categories)
+      ? raw.categories.filter((c): c is string => typeof c === 'string').slice(0, 4)
+      : [],
+    topics: topics.slice(0, 6),
+    version: String(raw.latestVersion || 'latest').slice(0, 64),
+    family,
+    verificationTier: typeof raw.verificationTier === 'string' ? raw.verificationTier : null,
+    isOfficialOnClawHub: Boolean(raw.isOfficial || raw.ownerOfficial),
+    stats: {
+      downloads: Number(stats.downloads || 0),
+      installs: Number(stats.installs || 0),
+      stars: Number(stats.stars || 0),
+      versions: Number(stats.versions || 1),
+    },
+    updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : null,
+    iconUrl: safeIcon,
+    kind,
+    source: 'clawhub' as const,
+    referenceUrl: `${CLAWHUB_ORIGIN}`,
+    cliCommand: `openclaw plugins install ${name}`,
+  };
+}
+
+function normalizeSearchItem(raw: Record<string, unknown>) {
+  const native = raw.native && typeof raw.native === 'object' ? (raw.native as Record<string, unknown>) : {};
+  const ownerObj = native.owner && typeof native.owner === 'object' ? (native.owner as Record<string, unknown>) : {};
+  const skillObj = native.skill && typeof native.skill === 'object' ? (native.skill as Record<string, unknown>) : {};
+  const installObj = raw.install && typeof raw.install === 'object' ? (raw.install as Record<string, unknown>) : {};
+  const linksObj = raw.links && typeof raw.links === 'object' ? (raw.links as Record<string, unknown>) : {};
+  const metrics = raw.metrics && typeof raw.metrics === 'object' ? (raw.metrics as Record<string, unknown>) : {};
+
+  const ownerHandle = String(native.ownerHandle || ownerObj.handle || 'community').slice(0, 80);
+  const reference = String(installObj.reference || skillObj.slug || raw.displayName || '').slice(0, 180);
+  const slug = String(skillObj.slug || reference.split('/').pop() || reference).slice(0, 160);
+  const canonical = typeof linksObj.canonical === 'string' && linksObj.canonical.startsWith('/')
+    ? `${CLAWHUB_ORIGIN}${linksObj.canonical}`
+    : CLAWHUB_ORIGIN;
+  const safeIcon = resolveSafeRegistryIcon(raw.icon, ownerObj.image || raw.ownerImage);
+
+  return {
+    id: `clawhub:skill:${ownerHandle}/${slug}`,
+    slug,
+    displayName: String(raw.displayName || slug).slice(0, 160),
+    summary: String(skillObj.summary || '').slice(0, 500),
+    ownerHandle,
+    categories: Array.isArray(raw.categories)
+      ? raw.categories.filter((c): c is string => typeof c === 'string').slice(0, 4)
+      : [],
+    topics: [],
+    version: String((raw.tags as Record<string, unknown> | undefined)?.latest || 'latest').slice(0, 64),
+    stats: {
+      downloads: Number(raw.downloads || 0),
+      installs: Number(metrics.rolling60DayInstalls || 0),
+      stars: Number(metrics.bookmarks || 0),
+      versions: 1,
+    },
+    updatedAt: typeof metrics.updatedAt === 'number' ? metrics.updatedAt : null,
+    iconUrl: safeIcon,
+    kind: slug.toLowerCase().includes('mcp') ? ('mcp-server' as HubKind) : ('skill' as HubKind),
+    source: 'clawhub' as const,
+    officialOnClawHub: Boolean(ownerObj.official),
+    referenceUrl: canonical,
+    cliCommand: `clawhub install ${slug}`,
+  };
+}
+
+// ── Routes ───────────────────────────────────────────────────────────────────
+
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true, service: 'axoz-hub' });
+});
+
+app.get('/api/hub/official', (_req, res) => {
+  res.json({ ok: true, items: OFFICIAL_INTEGRATIONS });
+});
+
+app.get(
+  '/api/hub/clawhub/skills',
   asyncHandler(async (req, res) => {
-    const rawUrl = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
-    if (!rawUrl) {
-      res.status(400).json({ ok: false, status: 0, error: 'URL is required', via: 'server' });
-      return;
-    }
+    const allowedSorts = new Set(['downloads', 'stars', 'updated', 'createdAt', 'name']);
+    const sortRaw = String(req.query.sort || 'downloads');
+    const sort = allowedSorts.has(sortRaw) ? sortRaw : 'downloads';
+    const limit = Math.min(36, Math.max(1, Number(req.query.limit || 18)));
+    const cursor = typeof req.query.cursor === 'string' && req.query.cursor.length <= 512 ? req.query.cursor : '';
 
-    const validation = await resolveAndValidateTarget(rawUrl);
-    if (!validation.ok) {
-      res.status(400).json({ ok: false, status: 0, error: validation.reason, via: 'server' });
-      return;
-    }
-
-    const method = String(req.body?.method || 'GET').toUpperCase() === 'HEAD' ? 'HEAD' : 'GET';
-    const headers = sanitizeProxyHeaders(req.body?.headers);
-
-    const startedAt = performance.now();
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), CONNECTOR_TEST_TIMEOUT_MS);
+    const params = new URLSearchParams({ limit: String(limit), sort });
+    if (cursor) params.set('cursor', cursor);
 
     try {
-      const upstream = await fetch(validation.url, {
-        method,
-        headers,
-        redirect: 'manual',
-        signal: controller.signal,
-      });
-
-      const latencyMs = Math.round(performance.now() - startedAt);
-      const isRedirect = upstream.status >= 300 && upstream.status < 400;
-      const ok = upstream.ok;
-
+      const data = await fetchClawHubJson(`/api/v1/skills?${params.toString()}`);
+      const rawItems = Array.isArray(data.items) ? (data.items as Record<string, unknown>[]) : [];
       res.json({
-        ok,
-        status: upstream.status,
-        statusText: upstream.statusText,
-        latencyMs,
-        error: ok
-          ? null
-          : isRedirect
-            ? `Redirected (HTTP ${upstream.status}) — verify the exact endpoint URL`
-            : `HTTP ${upstream.status}`,
-        via: 'server',
+        ok: true,
+        registry: CLAWHUB_ORIGIN,
+        items: rawItems.map(normalizeSkillItem),
+        nextCursor: typeof data.nextCursor === 'string' ? data.nextCursor : null,
       });
     } catch (error) {
-      const message =
-        error instanceof Error && error.name === 'AbortError'
-          ? 'Request timed out'
-          : error instanceof Error
-            ? error.message
-            : 'Connection failed';
       res.status(502).json({
         ok: false,
-        status: 0,
-        latencyMs: Math.round(performance.now() - startedAt),
-        error: message,
-        via: 'server',
+        registry: CLAWHUB_ORIGIN,
+        error: error instanceof Error ? error.message : 'Unable to reach ClawHub registry.',
+        items: [],
+        nextCursor: null,
       });
+    }
+  })
+);
+
+app.get(
+  '/api/hub/clawhub/packages',
+  asyncHandler(async (req, res) => {
+    const allowedFamilies = new Set(['code-plugin', 'bundle-plugin', 'skill']);
+    const familyRaw = String(req.query.family || 'code-plugin');
+    const family = allowedFamilies.has(familyRaw) ? familyRaw : 'code-plugin';
+    const limit = Math.min(36, Math.max(1, Number(req.query.limit || 18)));
+    const cursor = typeof req.query.cursor === 'string' && req.query.cursor.length <= 512 ? req.query.cursor : '';
+
+    const params = new URLSearchParams({ limit: String(limit), family });
+    if (cursor) params.set('cursor', cursor);
+
+    try {
+      const data = await fetchClawHubJson(`/api/v1/packages?${params.toString()}`);
+      const rawItems = Array.isArray(data.items) ? (data.items as Record<string, unknown>[]) : [];
+      res.json({
+        ok: true,
+        registry: CLAWHUB_ORIGIN,
+        family,
+        items: rawItems.map(normalizePackageItem),
+        nextCursor: typeof data.nextCursor === 'string' ? data.nextCursor : null,
+      });
+    } catch (error) {
+      res.status(502).json({
+        ok: false,
+        registry: CLAWHUB_ORIGIN,
+        error: error instanceof Error ? error.message : 'Unable to reach ClawHub packages registry.',
+        items: [],
+        nextCursor: null,
+      });
+    }
+  })
+);
+
+app.get(
+  '/api/hub/clawhub/search',
+  asyncHandler(async (req, res) => {
+    const q = String(req.query.q || '').trim().slice(0, 120);
+    if (!q) {
+      res.json({ ok: true, items: [] });
+      return;
+    }
+    const limit = Math.min(30, Math.max(1, Number(req.query.limit || 18)));
+    const params = new URLSearchParams({ q, limit: String(limit) });
+
+    try {
+      const data = await fetchClawHubJson(`/api/v1/search?${params.toString()}`);
+      const rawResults = Array.isArray(data.results) ? (data.results as Record<string, unknown>[]) : [];
+      res.json({
+        ok: true,
+        registry: CLAWHUB_ORIGIN,
+        items: rawResults.map(normalizeSearchItem),
+      });
+    } catch (error) {
+      res.status(502).json({
+        ok: false,
+        registry: CLAWHUB_ORIGIN,
+        error: error instanceof Error ? error.message : 'Search request to ClawHub failed.',
+        items: [],
+      });
+    }
+  })
+);
+
+app.get(
+  '/api/hub/clawhub/skills/:slug',
+  asyncHandler(async (req, res) => {
+    const slug = String(req.params.slug || '').trim();
+    if (!/^[a-zA-Z0-9._-]{1,120}$/.test(slug)) {
+      res.status(400).json({ ok: false, error: 'Invalid skill slug.' });
+      return;
+    }
+    try {
+      const data = await fetchClawHubJson(`/api/v1/skills/${encodeURIComponent(slug)}`);
+      const skill = data.skill && typeof data.skill === 'object' ? (data.skill as Record<string, unknown>) : {};
+      const owner = data.owner && typeof data.owner === 'object' ? (data.owner as Record<string, unknown>) : {};
+      const latest = data.latestVersion && typeof data.latestVersion === 'object'
+        ? (data.latestVersion as Record<string, unknown>)
+        : {};
+      const stats = skill.stats && typeof skill.stats === 'object' ? (skill.stats as Record<string, unknown>) : {};
+
+      res.json({
+        ok: true,
+        detail: {
+          slug: String(skill.slug || slug),
+          displayName: String(skill.displayName || slug),
+          summary: String(skill.summary || ''),
+          description: typeof skill.description === 'string' ? skill.description.slice(0, 12_000) : '',
+          ownerHandle: String(owner.handle || skill.ownerHandle || 'community'),
+          ownerDisplayName: String(owner.displayName || owner.handle || 'Community Author'),
+          version: String(latest.version || 'latest'),
+          changelog: typeof latest.changelog === 'string' ? latest.changelog.slice(0, 2000) : '',
+          license: typeof latest.license === 'string' ? latest.license : null,
+          stats: {
+            downloads: Number(stats.downloads || 0),
+            installs: Number(stats.installs || 0),
+            stars: Number(stats.stars || 0),
+            versions: Number(stats.versions || 1),
+          },
+          isSuspicious: Boolean(skill.isSuspicious),
+          referenceUrl: `${CLAWHUB_ORIGIN}/${encodeURIComponent(String(owner.handle || 'community'))}/skills/${encodeURIComponent(slug)}`,
+          cliCommand: `clawhub install ${slug}`,
+        },
+      });
+    } catch (error) {
+      res.status(502).json({
+        ok: false,
+        error: error instanceof Error ? error.message : 'Unable to fetch skill details from ClawHub.',
+      });
+    }
+  })
+);
+
+app.get(
+  '/api/hub/clawhub/mcp',
+  asyncHandler(async (_req, res) => {
+    try {
+      const [searchData, codeData, bundleData] = await Promise.all([
+        fetchClawHubJson('/api/v1/search?q=mcp&limit=24'),
+        fetchClawHubJson('/api/v1/packages?family=code-plugin&limit=24'),
+        fetchClawHubJson('/api/v1/packages?family=bundle-plugin&limit=24'),
+      ]);
+
+      type McpListItem = (ReturnType<typeof normalizePackageItem> | ReturnType<typeof normalizeSearchItem>) & {
+        kind: HubKind;
+      };
+      const merged = new Map<string, McpListItem>();
+
+      const addIfMcp = (
+        item: ReturnType<typeof normalizePackageItem> | ReturnType<typeof normalizeSearchItem>,
+        forceMcp = false
+      ) => {
+        const hay = `${item.slug} ${item.displayName} ${item.summary} ${item.topics.join(' ')}`.toLowerCase();
+        if (!forceMcp && !hay.includes('mcp')) return;
+        if (!merged.has(item.id)) {
+          merged.set(item.id, { ...item, kind: 'mcp-server' });
+        }
+      };
+
+      for (const raw of (Array.isArray(codeData.items) ? codeData.items : []) as Record<string, unknown>[]) {
+        addIfMcp(normalizePackageItem(raw));
+      }
+      for (const raw of (Array.isArray(bundleData.items) ? bundleData.items : []) as Record<string, unknown>[]) {
+        addIfMcp(normalizePackageItem(raw));
+      }
+      for (const raw of (Array.isArray(searchData.results) ? searchData.results : []) as Record<string, unknown>[]) {
+        addIfMcp(normalizeSearchItem(raw), true);
+      }
+
+      const items = [...merged.values()].sort((a, b) => (b.stats?.downloads || 0) - (a.stats?.downloads || 0));
+      res.json({ ok: true, registry: CLAWHUB_ORIGIN, items });
+    } catch (error) {
+      res.status(502).json({
+        ok: false,
+        registry: CLAWHUB_ORIGIN,
+        error: error instanceof Error ? error.message : 'Unable to reach ClawHub MCP listings.',
+        items: [],
+      });
+    }
+  })
+);
+
+app.get(
+  '/api/hub/categories',
+  asyncHandler(async (_req, res) => {
+    const counts = new Map<string, { id: string; officialCount: number; clawhubCount: number }>();
+    const bump = (rawCat: string, source: 'official' | 'clawhub') => {
+      const id = rawCat.trim().toLowerCase().slice(0, 40);
+      if (!id) return;
+      const cur = counts.get(id) || { id, officialCount: 0, clawhubCount: 0 };
+      if (source === 'official') cur.officialCount += 1;
+      else cur.clawhubCount += 1;
+      counts.set(id, cur);
+    };
+
+    for (const item of OFFICIAL_INTEGRATIONS) bump(item.category, 'official');
+
+    try {
+      const [skillsData, codeData, bundleData] = await Promise.all([
+        fetchClawHubJson('/api/v1/skills?limit=30&sort=downloads'),
+        fetchClawHubJson('/api/v1/packages?limit=24&family=code-plugin'),
+        fetchClawHubJson('/api/v1/packages?limit=24&family=bundle-plugin'),
+      ]);
+      const all = [
+        ...(Array.isArray(skillsData.items) ? skillsData.items : []),
+        ...(Array.isArray(codeData.items) ? codeData.items : []),
+        ...(Array.isArray(bundleData.items) ? bundleData.items : []),
+      ] as Record<string, unknown>[];
+
+      for (const raw of all) {
+        if (Array.isArray(raw.categories)) {
+          for (const c of raw.categories) {
+            if (typeof c === 'string') bump(c, 'clawhub');
+          }
+        }
+      }
+    } catch {
+      // gracefully return official categories if upstream is momentarily unreachable
+    }
+
+    const items = [...counts.values()]
+      .map((entry) => ({ ...entry, total: entry.officialCount + entry.clawhubCount }))
+      .sort((a, b) => b.total - a.total);
+
+    res.json({ ok: true, items });
+  })
+);
+
+app.get(
+  '/api/hub/clawhub/avatar',
+  asyncHandler(async (req, res) => {
+    const rawUrl = String(req.query.url || '');
+    let parsed: URL;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      res.status(400).end();
+      return;
+    }
+    if (parsed.protocol !== 'https:' || !ALLOWED_AVATAR_HOST(parsed.hostname.toLowerCase())) {
+      res.status(400).end();
+      return;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const upstream = await fetch(parsed, { redirect: 'error', signal: controller.signal });
+      if (!upstream.ok) {
+        res.status(404).end();
+        return;
+      }
+      const contentType = upstream.headers.get('content-type') || 'image/png';
+      if (!contentType.startsWith('image/')) {
+        res.status(400).end();
+        return;
+      }
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      if (buf.length > 1_048_576) {
+        res.status(413).end();
+        return;
+      }
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.send(buf);
+    } catch {
+      res.status(404).end();
     } finally {
       clearTimeout(timer);
     }
   })
 );
 
-// ── Human-only UI Agent Key Management (NEVER exposed on /api/v1/*) ─────────
 app.get(
-  '/api/ui/agent-keys',
+  '/api/hub/clawhub/icon',
+  asyncHandler(async (req, res) => {
+    const iconPath = String(req.query.path || '');
+    if (!/^\/api\/v1\/skill-icons\/[a-f0-9]{16,128}$/i.test(iconPath)) {
+      res.status(400).end();
+      return;
+    }
+    const target = new URL(iconPath, CLAWHUB_ORIGIN);
+    if (target.origin !== CLAWHUB_ORIGIN) {
+      res.status(400).end();
+      return;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const upstream = await fetch(target, { redirect: 'error', signal: controller.signal });
+      if (!upstream.ok) {
+        res.status(404).end();
+        return;
+      }
+      const contentType = upstream.headers.get('content-type') || 'image/png';
+      if (!contentType.startsWith('image/')) {
+        res.status(400).end();
+        return;
+      }
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.send(buf);
+    } catch {
+      res.status(404).end();
+    } finally {
+      clearTimeout(timer);
+    }
+  })
+);
+
+// ── Installed Library & Custom Manifest Importer ─────────────────────────────
+
+app.get(
+  '/api/hub/installed',
   asyncHandler(async (_req, res) => {
-    const keys = await workspaceStore.listAgentKeysMeta();
-    res.json({ ok: true, keys });
+    const items = await hubStore.list();
+    res.json({ ok: true, items });
   })
 );
 
 app.post(
-  '/api/ui/agent-keys',
+  '/api/hub/installed',
   asyncHandler(async (req, res) => {
-    const created = await workspaceStore.createAgentKey(req.body?.name, req.body?.scopes);
-    res.status(201).json({
-      ok: true,
-      key: created.meta,
-      token: created.token, // Returned once only
+    const body = req.body ?? {};
+    const sourceRaw = String(body.source || 'official');
+    const source: InstallSource =
+      sourceRaw === 'official' || sourceRaw === 'clawhub' || sourceRaw === 'custom'
+        ? sourceRaw
+        : 'custom';
+    const allowedKinds = new Set<HubKind>(['integration', 'channel', 'skill', 'mcp-server', 'plugin']);
+    const kind: HubKind = allowedKinds.has(body.kind) ? body.kind : 'skill';
+
+    if (!body.id || !body.displayName) {
+      res.status(400).json({ ok: false, error: 'Integration id and displayName are required.' });
+      return;
+    }
+
+    const installed = await hubStore.install({
+      id: String(body.id),
+      slug: String(body.slug || body.id),
+      displayName: String(body.displayName),
+      summary: String(body.summary || ''),
+      source,
+      kind,
+      category: String(body.category || 'other'),
+      version: String(body.version || '1.0.0'),
+      ownerHandle: String(body.ownerHandle || (source === 'official' ? 'Axoz Core' : 'community')),
+      referenceUrl: typeof body.referenceUrl === 'string' ? body.referenceUrl : null,
+      cliCommand: typeof body.cliCommand === 'string' ? body.cliCommand : null,
+      acceptedCommunityRisk: Boolean(body.acceptedCommunityRisk),
+      scopes: Array.isArray(body.scopes) ? body.scopes : [],
+      config: body.config && typeof body.config === 'object' ? body.config : {},
+      permissions: body.permissions && typeof body.permissions === 'object' ? body.permissions : undefined,
     });
+    res.status(201).json({ ok: true, item: installed });
+  })
+);
+
+app.post(
+  '/api/hub/installed/pause-community',
+  asyncHandler(async (_req, res) => {
+    const result = await hubStore.pauseAllCommunity();
+    res.json({ ok: true, pausedCount: result.pausedCount, items: result.items });
   })
 );
 
 app.patch(
-  '/api/ui/agent-keys/:id',
+  '/api/hub/installed/:id',
   asyncHandler(async (req, res) => {
-    const updated = await workspaceStore.updateAgentKey(String(req.params.id), {
-      name: req.body?.name,
-      scopes: req.body?.scopes,
-      enabled: req.body?.enabled,
+    const id = decodeURIComponent(String(req.params.id || ''));
+    const updated = await hubStore.update(id, {
+      enabled: typeof req.body?.enabled === 'boolean' ? req.body.enabled : undefined,
+      config: req.body?.config && typeof req.body.config === 'object' ? req.body.config : undefined,
+      permissions:
+        req.body?.permissions && typeof req.body.permissions === 'object'
+          ? req.body.permissions
+          : undefined,
     });
     if (!updated) {
-      res.status(404).json({ ok: false, error: 'Key not found' });
+      res.status(404).json({ ok: false, error: 'Installed integration not found.' });
       return;
     }
-    res.json({ ok: true, key: updated });
+    res.json({ ok: true, item: updated });
   })
 );
 
 app.delete(
-  '/api/ui/agent-keys/:id',
+  '/api/hub/installed/:id',
   asyncHandler(async (req, res) => {
-    const removed = await workspaceStore.revokeAgentKey(String(req.params.id));
+    const id = decodeURIComponent(String(req.params.id || ''));
+    const removed = await hubStore.remove(id);
     if (!removed) {
-      res.status(404).json({ ok: false, error: 'Key not found' });
+      res.status(404).json({ ok: false, error: 'Installed integration not found.' });
       return;
     }
     res.json({ ok: true });
   })
 );
 
-// ── Human-only Marketplace Channel Import/Remove on UI ──────────────────────
-app.post(
-  '/api/ui/channels/import',
+app.get(
+  '/api/hub/settings',
+  asyncHandler(async (_req, res) => {
+    const settings = await hubStore.getSettings();
+    res.json({ ok: true, settings });
+  })
+);
+
+app.patch(
+  '/api/hub/settings',
   asyncHandler(async (req, res) => {
-    const rawBase = typeof req.body?.apiBaseUrl === 'string' ? req.body.apiBaseUrl.trim() : '';
-    if (rawBase) {
-      const check = validateOutboundUrl(rawBase);
+    const settings = await hubStore.updateSettings(req.body || {});
+    res.json({ ok: true, settings });
+  })
+);
+
+app.get(
+  '/api/hub/audit',
+  asyncHandler(async (_req, res) => {
+    const entries = await hubStore.getAudit();
+    res.json({ ok: true, entries });
+  })
+);
+
+app.delete(
+  '/api/hub/audit',
+  asyncHandler(async (_req, res) => {
+    await hubStore.clearAudit();
+    res.json({ ok: true });
+  })
+);
+
+app.get(
+  '/api/hub/export',
+  asyncHandler(async (_req, res) => {
+    const bundle = await hubStore.exportBundle();
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="axoz-hub-config-bundle.json"');
+    res.send(JSON.stringify(bundle, null, 2));
+  })
+);
+
+app.post(
+  '/api/hub/import-manifest',
+  asyncHandler(async (req, res) => {
+    const rawUrl = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
+    const rawJson = typeof req.body?.manifest === 'string' ? req.body.manifest.trim() : '';
+    const acceptedCommunityRisk = Boolean(req.body?.acceptedCommunityRisk);
+
+    let parsedManifest: Record<string, unknown>;
+    let referenceUrl: string | null = null;
+
+    if (rawUrl) {
+      const check = await validatePublicHttpsUrl(rawUrl);
       if (!check.ok) {
-        res.status(400).json({ ok: false, error: check.reason });
+        res.status(400).json({ ok: false, error: check.error });
         return;
       }
-    }
-    const channel = await workspaceStore.importChannel(req.body ?? {}, 'ui');
-    res.status(201).json({ ok: true, channel });
-  })
-);
-
-app.delete(
-  '/api/ui/channels/:id',
-  asyncHandler(async (req, res) => {
-    const removed = await workspaceStore.removeImportedChannel(String(req.params.id), 'ui');
-    if (!removed) {
-      res.status(404).json({ ok: false, error: 'Channel not found' });
+      referenceUrl = check.url.toString();
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 7000);
+      try {
+        const upstream = await fetch(check.url, {
+          headers: { Accept: 'application/json' },
+          redirect: 'error',
+          signal: controller.signal,
+        });
+        if (!upstream.ok) {
+          res.status(502).json({ ok: false, error: `Manifest URL returned HTTP ${upstream.status}` });
+          return;
+        }
+        const text = await upstream.text();
+        if (text.length > 256_000) {
+          res.status(400).json({ ok: false, error: 'Manifest payload exceeds 256 KB limit.' });
+          return;
+        }
+        parsedManifest = JSON.parse(text) as Record<string, unknown>;
+      } catch (err) {
+        res.status(400).json({
+          ok: false,
+          error: err instanceof Error ? `Could not load manifest JSON: ${err.message}` : 'Invalid manifest URL.',
+        });
+        return;
+      } finally {
+        clearTimeout(timer);
+      }
+    } else if (rawJson) {
+      if (rawJson.length > 256_000) {
+        res.status(400).json({ ok: false, error: 'Manifest payload exceeds 256 KB limit.' });
+        return;
+      }
+      try {
+        parsedManifest = JSON.parse(rawJson) as Record<string, unknown>;
+      } catch {
+        res.status(400).json({ ok: false, error: 'Invalid JSON manifest syntax.' });
+        return;
+      }
+    } else {
+      res.status(400).json({ ok: false, error: 'Provide either a manifest JSON snippet or an HTTPS URL.' });
       return;
     }
-    res.json({ ok: true });
-  })
-);
 
-// ── Team Members (OpenClaw host-compatible team structure) ──────────────────
-app.get(
-  '/api/ui/team',
-  asyncHandler(async (_req, res) => {
-    const teamMembers = await workspaceStore.listTeamMembers();
-    res.json({ ok: true, teamMembers });
-  })
-);
-
-app.post(
-  '/api/ui/team',
-  asyncHandler(async (req, res) => {
-    const member = await workspaceStore.upsertTeamMember(req.body ?? {}, 'ui');
-    res.status(201).json({ ok: true, member });
-  })
-);
-
-app.delete(
-  '/api/ui/team/:id',
-  asyncHandler(async (req, res) => {
-    const removed = await workspaceStore.removeTeamMember(String(req.params.id), 'ui');
-    if (!removed) {
-      res.status(404).json({ ok: false, error: 'Team member not found' });
+    if (!parsedManifest || typeof parsedManifest !== 'object' || Array.isArray(parsedManifest)) {
+      res.status(400).json({ ok: false, error: 'Manifest root must be a JSON object.' });
       return;
     }
-    res.json({ ok: true });
-  })
-);
 
-// ── Agent Directory & Auto-Reply Permissions ────────────────────────────────
-app.get(
-  '/api/ui/agents',
-  asyncHandler(async (_req, res) => {
-    const agents = await workspaceStore.listAgents();
-    res.json({ ok: true, agents });
-  })
-);
-
-app.post(
-  '/api/ui/agents',
-  asyncHandler(async (req, res) => {
-    const agent = await workspaceStore.upsertAgent(req.body ?? {}, 'ui');
-    res.status(201).json({ ok: true, agent });
-  })
-);
-
-app.patch(
-  '/api/ui/agents/:id',
-  asyncHandler(async (req, res) => {
-    const updated = await workspaceStore.updateAgentPermissions(
-      String(req.params.id),
-      req.body ?? {},
-      'ui'
-    );
-    if (!updated) {
-      res.status(404).json({ ok: false, error: 'Agent not found' });
+    const name = String(parsedManifest.name || parsedManifest.displayName || parsedManifest.id || '').trim();
+    if (!name) {
+      res.status(400).json({ ok: false, error: 'Manifest must include a "name", "displayName", or "id" field.' });
       return;
     }
-    res.json({ ok: true, agent: updated });
-  })
-);
 
-app.delete(
-  '/api/ui/agents/:id',
-  asyncHandler(async (req, res) => {
-    const removed = await workspaceStore.removeAgent(String(req.params.id), 'ui');
-    if (!removed) {
-      res.status(404).json({ ok: false, error: 'Agent not found' });
+    const slug = String(parsedManifest.id || name)
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 80) || 'custom-integration';
+
+    const rawKind = String(parsedManifest.kind || parsedManifest.type || 'plugin');
+    const kind: HubKind =
+      rawKind === 'mcp' || rawKind === 'mcp-server'
+        ? 'mcp-server'
+        : rawKind === 'skill'
+          ? 'skill'
+          : rawKind === 'channel'
+            ? 'channel'
+            : rawKind === 'integration'
+              ? 'integration'
+              : 'plugin';
+
+    const previewOnly = Boolean(req.body?.previewOnly);
+    const preview = {
+      id: `custom:${slug}`,
+      slug,
+      displayName: String(parsedManifest.displayName || parsedManifest.name || slug).slice(0, 140),
+      summary: String(parsedManifest.description || parsedManifest.summary || 'Custom imported manifest').slice(0, 500),
+      version: String(parsedManifest.version || '1.0.0').slice(0, 48),
+      ownerHandle: String(parsedManifest.author || parsedManifest.owner || 'custom').slice(0, 80),
+      kind,
+      category: String(parsedManifest.category || 'developer').slice(0, 48),
+      scopes: Array.isArray(parsedManifest.scopes)
+        ? parsedManifest.scopes.filter((s): s is string => typeof s === 'string').slice(0, 16)
+        : [],
+      referenceUrl,
+    };
+
+    if (previewOnly) {
+      res.json({ ok: true, preview });
       return;
     }
-    res.json({ ok: true });
-  })
-);
 
-// ── Customer Folders & Folder Settings ──────────────────────────────────────
-app.get(
-  '/api/ui/folders',
-  asyncHandler(async (_req, res) => {
-    const data = await workspaceStore.listFolders();
-    res.json({ ok: true, ...data });
-  })
-);
-
-app.post(
-  '/api/ui/folders',
-  asyncHandler(async (req, res) => {
-    const folder = await workspaceStore.createFolder(req.body ?? {}, 'ui');
-    res.status(201).json({ ok: true, folder });
-  })
-);
-
-app.patch(
-  '/api/ui/folders/:id',
-  asyncHandler(async (req, res) => {
-    const folder = await workspaceStore.updateFolder(
-      String(req.params.id),
-      req.body ?? {},
-      'ui'
-    );
-    if (!folder) {
-      res.status(404).json({ ok: false, error: 'Folder not found' });
-      return;
-    }
-    res.json({ ok: true, folder });
-  })
-);
-
-app.delete(
-  '/api/ui/folders/:id',
-  asyncHandler(async (req, res) => {
-    const removed = await workspaceStore.deleteFolder(String(req.params.id), 'ui');
-    if (!removed) {
-      res.status(404).json({ ok: false, error: 'Folder not found' });
-      return;
-    }
-    res.json({ ok: true });
-  })
-);
-
-app.patch(
-  '/api/ui/folder-settings',
-  asyncHandler(async (req, res) => {
-    const folderSettings = await workspaceStore.updateFolderSettings(req.body ?? {}, 'ui');
-    res.json({ ok: true, folderSettings });
-  })
-);
-
-// ── Shared Data Router mounted at /api/ui and scoped /api/v1 ────────────────
-function createDataRouter(options: {
-  enforceScopes: boolean;
-  getActor: (req: Request, res: Response) => string;
-}) {
-  const router = express.Router();
-
-  const guard = (scope: AgentScope) => (req: Request, res: Response, next: NextFunction) => {
-    if (!options.enforceScopes) {
-      next();
-      return;
-    }
-    const agent = res.locals.authenticatedAgent as AuthenticatedAgent | undefined;
-    if (!agent || !agent.scopes.includes(scope)) {
-      res.status(403).json({
-        ok: false,
-        error: `Missing required scope "${scope}". Ask the user to grant this permission in Axoz → Agent Keys.`,
-        requiredScope: scope,
-      });
-      return;
-    }
-    next();
-  };
-
-  // Workspace snapshot (filtered by granted scopes on /api/v1)
-  router.get(
-    '/workspace',
-    guard('customers:read'),
-    asyncHandler(async (_req, res) => {
-      const snapshot = await workspaceStore.getSnapshot();
-      if (!options.enforceScopes) {
-        res.json({ ok: true, ...snapshot });
-        return;
-      }
-      const agent = res.locals.authenticatedAgent as AuthenticatedAgent;
-      res.json({
-        ok: true,
-        customers: snapshot.customers,
-        conversations: agent.scopes.includes('conversations:read') ? snapshot.conversations : [],
-        importedChannels: agent.scopes.includes('channels:read') ? snapshot.importedChannels : [],
-        updatedAt: snapshot.updatedAt,
-      });
-    })
-  );
-
-  // Imported marketplace channels (read-only metadata)
-  router.get(
-    '/channels',
-    guard('channels:read'),
-    asyncHandler(async (_req, res) => {
-      const channels = await workspaceStore.listImportedChannels();
-      res.json({ ok: true, channels });
-    })
-  );
-
-  // Cross-customer orders listing
-  router.get(
-    '/orders',
-    guard('orders:read'),
-    asyncHandler(async (_req, res) => {
-      const snapshot = await workspaceStore.getSnapshot();
-      const orders = snapshot.customers.flatMap((c) =>
-        (c.orders ?? []).map((order) => ({
-          ...order,
-          customerId: c.id,
-          customerName: c.name,
-        }))
-      );
-      res.json({ ok: true, orders });
-    })
-  );
-
-  // Customers
-  router.get(
-    '/customers',
-    guard('customers:read'),
-    asyncHandler(async (_req, res) => {
-      const snapshot = await workspaceStore.getSnapshot();
-      res.json({ ok: true, customers: snapshot.customers });
-    })
-  );
-
-  router.post(
-    '/customers',
-    guard('customers:write'),
-    asyncHandler(async (req, res) => {
-      const customer = await workspaceStore.createCustomer(
-        req.body ?? {},
-        options.getActor(req, res)
-      );
-      res.status(201).json({ ok: true, customer });
-    })
-  );
-
-  router.get(
-    '/customers/:id',
-    guard('customers:read'),
-    asyncHandler(async (req, res) => {
-      const snapshot = await workspaceStore.getSnapshot();
-      const customer = snapshot.customers.find((c) => c.id === req.params.id);
-      if (!customer) {
-        res.status(404).json({ ok: false, error: 'Customer not found' });
-        return;
-      }
-      res.json({ ok: true, customer });
-    })
-  );
-
-  // Full unified customer profile endpoint
-  router.get(
-    '/customers/:id/profile',
-    guard('customers:read'),
-    asyncHandler(async (req, res) => {
-      const profile = await workspaceStore.getUnifiedCustomerProfile(String(req.params.id));
-      if (!profile) {
-        res.status(404).json({ ok: false, error: 'Customer not found' });
-        return;
-      }
-      res.json({ ok: true, profile });
-    })
-  );
-
-  router.patch(
-    '/customers/:id',
-    guard('customers:write'),
-    asyncHandler(async (req, res) => {
-      const customer = await workspaceStore.updateCustomer(
-        String(req.params.id),
-        req.body ?? {},
-        options.getActor(req, res)
-      );
-      if (!customer) {
-        res.status(404).json({ ok: false, error: 'Customer not found' });
-        return;
-      }
-      res.json({ ok: true, customer });
-    })
-  );
-
-  router.delete(
-    '/customers/:id',
-    guard('customers:delete'),
-    asyncHandler(async (req, res) => {
-      const removed = await workspaceStore.deleteCustomer(
-        String(req.params.id),
-        options.getActor(req, res)
-      );
-      if (!removed) {
-        res.status(404).json({ ok: false, error: 'Customer not found' });
-        return;
-      }
-      res.json({ ok: true });
-    })
-  );
-
-  // Notes
-  router.post(
-    '/customers/:id/notes',
-    guard('notes:write'),
-    asyncHandler(async (req, res) => {
-      const result = await workspaceStore.addNote(
-        String(req.params.id),
-        req.body ?? {},
-        options.getActor(req, res)
-      );
-      if (!result) {
-        res.status(404).json({ ok: false, error: 'Customer not found' });
-        return;
-      }
-      res.status(201).json({ ok: true, ...result });
-    })
-  );
-
-  router.delete(
-    '/customers/:id/notes/:noteId',
-    guard('notes:write'),
-    asyncHandler(async (req, res) => {
-      const customer = await workspaceStore.deleteNote(
-        String(req.params.id),
-        String(req.params.noteId),
-        options.getActor(req, res)
-      );
-      if (!customer) {
-        res.status(404).json({ ok: false, error: 'Customer not found' });
-        return;
-      }
-      res.json({ ok: true, customer });
-    })
-  );
-
-  // Addresses
-  router.post(
-    '/customers/:id/addresses',
-    guard('addresses:write'),
-    asyncHandler(async (req, res) => {
-      const result = await workspaceStore.addAddress(
-        String(req.params.id),
-        req.body ?? {},
-        options.getActor(req, res)
-      );
-      if (!result) {
-        res.status(404).json({ ok: false, error: 'Customer not found' });
-        return;
-      }
-      res.status(201).json({ ok: true, ...result });
-    })
-  );
-
-  router.delete(
-    '/customers/:id/addresses/:addressId',
-    guard('addresses:write'),
-    asyncHandler(async (req, res) => {
-      const customer = await workspaceStore.deleteAddress(
-        String(req.params.id),
-        String(req.params.addressId),
-        options.getActor(req, res)
-      );
-      if (!customer) {
-        res.status(404).json({ ok: false, error: 'Customer not found' });
-        return;
-      }
-      res.json({ ok: true, customer });
-    })
-  );
-
-  // Orders per customer
-  router.get(
-    '/customers/:id/orders',
-    guard('orders:read'),
-    asyncHandler(async (req, res) => {
-      const snapshot = await workspaceStore.getSnapshot();
-      const customer = snapshot.customers.find((c) => c.id === req.params.id);
-      if (!customer) {
-        res.status(404).json({ ok: false, error: 'Customer not found' });
-        return;
-      }
-      res.json({ ok: true, orders: customer.orders ?? [] });
-    })
-  );
-
-  router.post(
-    '/customers/:id/orders',
-    guard('orders:write'),
-    asyncHandler(async (req, res) => {
-      const result = await workspaceStore.addOrder(
-        String(req.params.id),
-        req.body ?? {},
-        options.getActor(req, res)
-      );
-      if (!result) {
-        res.status(404).json({ ok: false, error: 'Customer not found' });
-        return;
-      }
-      res.status(201).json({ ok: true, ...result });
-    })
-  );
-
-  router.patch(
-    '/customers/:id/orders/:orderId',
-    guard('orders:write'),
-    asyncHandler(async (req, res) => {
-      const result = await workspaceStore.updateOrder(
-        String(req.params.id),
-        String(req.params.orderId),
-        req.body ?? {},
-        options.getActor(req, res)
-      );
-      if (!result) {
-        res.status(404).json({ ok: false, error: 'Order or customer not found' });
-        return;
-      }
-      res.json({ ok: true, ...result });
-    })
-  );
-
-  router.delete(
-    '/customers/:id/orders/:orderId',
-    guard('orders:write'),
-    asyncHandler(async (req, res) => {
-      const customer = await workspaceStore.deleteOrder(
-        String(req.params.id),
-        String(req.params.orderId),
-        options.getActor(req, res)
-      );
-      if (!customer) {
-        res.status(404).json({ ok: false, error: 'Customer not found' });
-        return;
-      }
-      res.json({ ok: true, customer });
-    })
-  );
-
-  // Conversations
-  router.get(
-    '/conversations',
-    guard('conversations:read'),
-    asyncHandler(async (_req, res) => {
-      const snapshot = await workspaceStore.getSnapshot();
-      res.json({ ok: true, conversations: snapshot.conversations });
-    })
-  );
-
-  router.get(
-    '/conversations/:id',
-    guard('conversations:read'),
-    asyncHandler(async (req, res) => {
-      const snapshot = await workspaceStore.getSnapshot();
-      const conversation = snapshot.conversations.find((c) => c.id === req.params.id);
-      if (!conversation) {
-        res.status(404).json({ ok: false, error: 'Conversation not found' });
-        return;
-      }
-      res.json({ ok: true, conversation });
-    })
-  );
-
-  router.post(
-    '/conversations',
-    guard('conversations:write'),
-    asyncHandler(async (req, res) => {
-      const result = await workspaceStore.createConversation(
-        req.body ?? {},
-        options.getActor(req, res)
-      );
-      res.status(201).json({ ok: true, ...result });
-    })
-  );
-
-  router.patch(
-    '/conversations/:id',
-    guard('conversations:write'),
-    asyncHandler(async (req, res) => {
-      const conversation = await workspaceStore.updateConversation(
-        String(req.params.id),
-        req.body ?? {},
-        options.getActor(req, res)
-      );
-      if (!conversation) {
-        res.status(404).json({ ok: false, error: 'Conversation not found' });
-        return;
-      }
-      res.json({ ok: true, conversation });
-    })
-  );
-
-  router.post(
-    '/conversations/:id/messages',
-    guard('conversations:write'),
-    asyncHandler(async (req, res) => {
-      const result = await workspaceStore.addMessage(
-        String(req.params.id),
-        req.body ?? {},
-        options.getActor(req, res)
-      );
-      if (!result) {
-        res.status(404).json({ ok: false, error: 'Conversation not found' });
-        return;
-      }
-      res.status(201).json({ ok: true, ...result });
-    })
-  );
-
-  router.post(
-    '/conversations/:id/transfer',
-    guard('conversations:write'),
-    asyncHandler(async (req, res) => {
-      const result = await workspaceStore.transferConversation(
-        String(req.params.id),
-        req.body ?? {},
-        options.getActor(req, res)
-      );
-      if (!result) {
-        res.status(404).json({ ok: false, error: 'Conversation not found' });
-        return;
-      }
-      res.status(201).json({ ok: true, ...result });
-    })
-  );
-
-  router.post(
-    '/conversations/:id/agent-reply',
-    guard('conversations:write'),
-    asyncHandler(async (req, res) => {
-      const result = await workspaceStore.addAgentReply(
-        String(req.params.id),
-        req.body ?? {},
-        options.getActor(req, res)
-      );
-      if (!result) {
-        res.status(404).json({ ok: false, error: 'Conversation not found' });
-        return;
-      }
-      res.status(201).json({ ok: true, ...result });
-    })
-  );
-
-  router.delete(
-    '/conversations/:id',
-    guard('conversations:write'),
-    asyncHandler(async (req, res) => {
-      const removed = await workspaceStore.deleteConversation(
-        String(req.params.id),
-        options.getActor(req, res)
-      );
-      if (!removed) {
-        res.status(404).json({ ok: false, error: 'Conversation not found' });
-        return;
-      }
-      res.json({ ok: true });
-    })
-  );
-
-  return router;
-}
-
-app.use(
-  '/api/ui',
-  createDataRouter({
-    enforceScopes: false,
-    getActor: (req) => {
-      const headerAuthor = req.header('x-axoz-operator');
-      return headerAuthor && headerAuthor.trim() ? headerAuthor.trim().slice(0, 80) : 'ui';
-    },
-  })
-);
-
-// Authenticated + strictly scoped agent routes (/api/v1/*)
-app.use(
-  '/api/v1',
-  asyncHandler(async (req, res, next) => {
-    const token = extractApiToken(req);
-    const agent = await workspaceStore.authenticateAgentToken(token);
-    if (!agent) {
-      res.status(401).json({
-        ok: false,
-        error:
-          'Invalid, paused, or missing Agent API key. Ask the user to create or enable a key in Axoz → Agent Keys.',
-      });
-      return;
-    }
-    res.locals.authenticatedAgent = agent;
-    next();
-  }),
-  // Explicitly block agents from ever managing keys
-  (req, res, next) => {
-    if (req.path === '/agent-keys' || req.path.startsWith('/agent-keys/')) {
-      res.status(403).json({
-        ok: false,
-        error:
-          'Agents are strictly prohibited from creating, listing, modifying, or revoking API keys. Guide the user to perform this action in Axoz → Agent Keys.',
-      });
-      return;
-    }
-    next();
-  },
-  createDataRouter({
-    enforceScopes: true,
-    getActor: (_req, res) =>
-      String((res.locals.authenticatedAgent as AuthenticatedAgent | undefined)?.name || 'agent'),
+    const installed = await hubStore.install({
+      ...preview,
+      source: 'custom',
+      acceptedCommunityRisk,
+    });
+    res.status(201).json({ ok: true, item: installed });
   })
 );
 
@@ -883,22 +885,21 @@ app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
     return;
   }
   const statusCode =
-    err instanceof HttpError
-      ? err.statusCode
-      : typeof (err as { status?: number })?.status === 'number'
-        ? (err as { status: number }).status
-        : 500;
-
+    typeof (err as { status?: number })?.status === 'number'
+      ? (err as { status: number }).status
+      : 500;
   if (req.path.startsWith('/api')) {
-    const message = err instanceof Error ? err.message : 'Internal server error';
-    res.status(statusCode).json({ ok: false, error: message });
+    res.status(statusCode).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Internal server error',
+    });
     return;
   }
   next(err);
 });
 
 async function startServer() {
-  await workspaceStore.load();
+  await hubStore.load();
 
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
@@ -918,11 +919,11 @@ async function startServer() {
   }
 
   app.listen(PORT, HOST, () => {
-    console.log(`Axoz Customer Service Hub listening on http://${HOST}:${PORT}`);
+    console.log(`Axoz Hub listening on http://${HOST}:${PORT}`);
   });
 }
 
 startServer().catch((err) => {
-  console.error('Failed to start Axoz Customer Service Hub server:', err);
+  console.error('Failed to start Axoz Hub:', err);
   process.exit(1);
 });

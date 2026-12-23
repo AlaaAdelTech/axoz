@@ -1,8 +1,8 @@
 import React from 'react';
-import { CustomerServiceHub } from '@/src/features/customer-service/CustomerServiceHub';
+import { AxozHubApp } from '@/src/features/hub';
 
 export function App() {
-  return <CustomerServiceHub />;
+  return <AxozHubApp />;
 }
 
 export default App;

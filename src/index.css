@@ -1,20 +1,37 @@
 @import "tailwindcss";
-@import "@xyflow/react/dist/style.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
  * ============================================================================
- * Axoz Automation Studio — Host-Adaptive Theme Token Architecture
+ * Axoz Hub — Carbon Obsidian & Electric Cobalt Design Tokens
  * ============================================================================
- * Default theme selector (`data-oc-theme="openclaw"`) and `--oc-*` custom properties
- * are preserved for compatibility with the underlying OpenClaw Control base tokens:
- *   canvas #1f1f1f | panel #252525 | elevated #2c2c2c | hover #323232
- *   subtle #2f2f2f | strong #404040 | text #ececec | accent #14866d / #2dd4bf
- *
- * Additional pro themes (`obsidian`, `slate`, `midnight`, `nord`, `light`)
- * override the exact same CSS custom properties cleanly under `.oc-auto-root`.
+ * Matte Carbon Canvas (#060609 / #0B0B0F / #101015 / #15151C)
+ * Titanium Alabaster Ink (#F4F4F6 / #A1A1AE / #71717F)
+ * Signature Brand Accent: Electric Cobalt (#0038FF / #2563EB / #60A5FA)
+ * Official Verified Status: Mineral Emerald (#10B981)
+ * OpenClaw Registry Mark: Signal Coral (#F97316 / #FB923C)
+ * Permission Notice Accent: Warm Amber (#F59E0B)
  */
+:root {
+  --ax-canvas: #060609;
+  --ax-rail: #0a0a0e;
+  --ax-surface: #101015;
+  --ax-elevated: #15151c;
+  --ax-line: rgba(255, 255, 255, 0.075);
+  --ax-line-strong: rgba(255, 255, 255, 0.16);
+  --ax-ink: #f4f4f6;
+  --ax-ink-secondary: #a1a1ae;
+  --ax-ink-muted: #71717f;
+  --ax-cobalt: #2563eb;
+  --ax-cobalt-vivid: #0038ff;
+  --ax-cobalt-soft: #60a5fa;
+  --ax-emerald: #10b981;
+  --ax-coral: #f97316;
+  --ax-coral-soft: #fb923c;
+  --ax-amber: #f59e0b;
+  --ax-danger: #ef4444;
+}
 
 @layer base {
   html,
@@ -24,392 +41,216 @@
     width: 100%;
     margin: 0;
     padding: 0;
-    font-family: "IBM Plex Sans Arabic", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    background-color: var(--ax-canvas);
+    color: var(--ax-ink);
+    font-family: "Plus Jakarta Sans", "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid rgba(59, 130, 246, 0.8);
+    outline-offset: 2px;
   }
 }
 
-/* DEFAULT THEME: Axoz Identity (selector "openclaw" preserved for underlying OpenClaw host compatibility) */
-.oc-auto-root,
-.oc-auto-root[data-oc-theme="openclaw"] {
-  --oc-bg-canvas: #1f1f1f;
-  --oc-bg-panel: #252525;
-  --oc-bg-elevated: #2c2c2c;
-  --oc-bg-hover: #323232;
-  --oc-bg-input: #1b1b1b;
-  --oc-border-subtle: #2f2f2f;
-  --oc-border-strong: #404040;
-  --oc-text-primary: #ececec;
-  --oc-text-secondary: #a8a8a8;
-  --oc-text-muted: #8a8a8a;
-  --oc-dot-grid: #2e2e2e;
-  --oc-accent: #14866d;
-  --oc-accent-hover: #179b7e;
-  --oc-accent-bright: #2dd4bf;
-  --oc-accent-soft: #1a3b34;
-  --oc-accent-border: rgba(45, 212, 191, 0.34);
-  --oc-send-bg: #14866d;
-  --oc-send-fg: #ffffff;
-  --oc-minimap-mask: rgba(18, 18, 18, 0.72);
-  --oc-shadow-lg: 0 18px 46px rgba(0, 0, 0, 0.56);
-  --oc-shadow-md: 0 10px 26px rgba(0, 0, 0, 0.42);
+.axoz-hub-root {
+  height: 100%;
+  width: 100%;
+  background-color: var(--ax-canvas);
+  color: var(--ax-ink);
+  font-family: "Plus Jakarta Sans", "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
 }
 
-/* Theme 2: Obsidian Carbon (matches Agent Builder screenshot) */
-.oc-auto-root[data-oc-theme="obsidian"] {
-  --oc-bg-canvas: #0f1012;
-  --oc-bg-panel: #141517;
-  --oc-bg-elevated: #1c1e21;
-  --oc-bg-hover: #25272b;
-  --oc-bg-input: #1a1b1e;
-  --oc-border-subtle: #24262a;
-  --oc-border-strong: #32353b;
-  --oc-text-primary: #eceef1;
-  --oc-text-secondary: #a1a6b0;
-  --oc-text-muted: #848994;
-  --oc-dot-grid: #222429;
-  --oc-accent: #14866d;
-  --oc-accent-hover: #179b7e;
-  --oc-accent-bright: #2dd4bf;
-  --oc-accent-soft: rgba(20, 134, 109, 0.16);
-  --oc-accent-border: rgba(45, 212, 191, 0.3);
-  --oc-send-bg: #d4d7dc;
-  --oc-send-fg: #141517;
-  --oc-minimap-mask: rgba(10, 11, 13, 0.74);
-  --oc-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.62);
-  --oc-shadow-md: 0 10px 28px rgba(0, 0, 0, 0.46);
+.axoz-hub-root[dir="rtl"] {
+  font-family: "IBM Plex Sans Arabic", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  letter-spacing: 0;
 }
 
-/* Theme 3: Axoz Teal Slate */
-.oc-auto-root[data-oc-theme="slate"] {
-  --oc-bg-canvas: #141920;
-  --oc-bg-panel: #1b222c;
-  --oc-bg-elevated: #232c39;
-  --oc-bg-hover: #2c3747;
-  --oc-bg-input: #11161d;
-  --oc-border-subtle: #263140;
-  --oc-border-strong: #354458;
-  --oc-text-primary: #eef2f6;
-  --oc-text-secondary: #9fb0c3;
-  --oc-text-muted: #6c7f94;
-  --oc-dot-grid: #263242;
-  --oc-accent: #0d9488;
-  --oc-accent-hover: #0f766e;
-  --oc-accent-bright: #5eead4;
-  --oc-accent-soft: rgba(13, 148, 136, 0.18);
-  --oc-accent-border: rgba(94, 234, 212, 0.34);
-  --oc-send-bg: #2dd4bf;
-  --oc-send-fg: #0b1416;
-  --oc-minimap-mask: rgba(12, 18, 26, 0.72);
-  --oc-shadow-lg: 0 20px 46px rgba(0, 0, 0, 0.54);
-  --oc-shadow-md: 0 10px 26px rgba(0, 0, 0, 0.38);
+.axoz-hub-root[dir="rtl"] h1,
+.axoz-hub-root[dir="rtl"] h2,
+.axoz-hub-root[dir="rtl"] h3,
+.axoz-hub-root[dir="rtl"] h4 {
+  letter-spacing: 0 !important;
+  line-height: 1.32;
 }
 
-/* Theme 4: Midnight Cobalt */
-.oc-auto-root[data-oc-theme="midnight"] {
-  --oc-bg-canvas: #0b1020;
-  --oc-bg-panel: #10172b;
-  --oc-bg-elevated: #17213d;
-  --oc-bg-hover: #202d52;
-  --oc-bg-input: #080d1a;
-  --oc-border-subtle: #1e2a4a;
-  --oc-border-strong: #2d3e68;
-  --oc-text-primary: #e8eefc;
-  --oc-text-secondary: #93a7d1;
-  --oc-text-muted: #60739c;
-  --oc-dot-grid: #1e2b4d;
-  --oc-accent: #2563eb;
-  --oc-accent-hover: #1d4ed8;
-  --oc-accent-bright: #38bdf8;
-  --oc-accent-soft: rgba(37, 99, 235, 0.18);
-  --oc-accent-border: rgba(56, 189, 248, 0.34);
-  --oc-send-bg: #38bdf8;
-  --oc-send-fg: #081226;
-  --oc-minimap-mask: rgba(6, 10, 22, 0.75);
-  --oc-shadow-lg: 0 20px 50px rgba(2, 6, 23, 0.7);
-  --oc-shadow-md: 0 10px 28px rgba(2, 6, 23, 0.5);
-}
-
-/* Theme 5: Nord Arctic */
-.oc-auto-root[data-oc-theme="nord"] {
-  --oc-bg-canvas: #242933;
-  --oc-bg-panel: #2e3440;
-  --oc-bg-elevated: #3b4252;
-  --oc-bg-hover: #434c5e;
-  --oc-bg-input: #222731;
-  --oc-border-subtle: #3b4252;
-  --oc-border-strong: #4c566a;
-  --oc-text-primary: #eceff4;
-  --oc-text-secondary: #c0cadb;
-  --oc-text-muted: #7f8b9f;
-  --oc-dot-grid: #373f4e;
-  --oc-accent: #5e81ac;
-  --oc-accent-hover: #6c91be;
-  --oc-accent-bright: #88c0d0;
-  --oc-accent-soft: rgba(136, 192, 208, 0.16);
-  --oc-accent-border: rgba(136, 192, 208, 0.38);
-  --oc-send-bg: #88c0d0;
-  --oc-send-fg: #1d222b;
-  --oc-minimap-mask: rgba(24, 28, 36, 0.68);
-  --oc-shadow-lg: 0 18px 42px rgba(15, 19, 26, 0.52);
-  --oc-shadow-md: 0 10px 24px rgba(15, 19, 26, 0.38);
-}
-
-/* Theme 6: Crisp Light */
-.oc-auto-root[data-oc-theme="light"] {
-  --oc-bg-canvas: #f4f5f7;
-  --oc-bg-panel: #ffffff;
-  --oc-bg-elevated: #f1f3f5;
-  --oc-bg-hover: #e5e7eb;
-  --oc-bg-input: #f8f9fa;
-  --oc-border-subtle: #e2e5ea;
-  --oc-border-strong: #cbd2dc;
-  --oc-text-primary: #14161a;
-  --oc-text-secondary: #4b5563;
-  --oc-text-muted: #6b7280;
-  --oc-dot-grid: #d5dbe3;
-  --oc-accent: #0f766e;
-  --oc-accent-hover: #0d9488;
-  --oc-accent-bright: #0f766e;
-  --oc-accent-soft: rgba(15, 118, 110, 0.1);
-  --oc-accent-border: rgba(15, 118, 110, 0.35);
-  --oc-send-bg: #14161a;
-  --oc-send-fg: #ffffff;
-  --oc-minimap-mask: rgba(241, 243, 245, 0.65);
-  --oc-shadow-lg: 0 20px 44px rgba(15, 23, 42, 0.14);
-  --oc-shadow-md: 0 10px 24px rgba(15, 23, 42, 0.08);
-}
-
-.oc-auto-root {
-  font-family: "IBM Plex Sans Arabic", "Plus Jakarta Sans", system-ui, sans-serif;
-  background-color: var(--oc-bg-canvas);
-  color: var(--oc-text-primary);
-  transition: background-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
-    color 220ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.oc-auto-root .font-mono,
-.oc-auto-root code,
-.oc-auto-root pre,
-.oc-auto-root .oc-code {
-  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+.axoz-hub-root .font-mono,
+.axoz-hub-root code,
+.axoz-hub-root pre {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   font-variant-numeric: tabular-nums;
 }
 
-.oc-auto-root .tabular-nums {
+.axoz-hub-root .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* Scrollbars scoped inside studio */
-.oc-auto-root ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+.axoz-hub-scroll::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
 }
-.oc-auto-root ::-webkit-scrollbar-track {
+.axoz-hub-scroll::-webkit-scrollbar-track {
   background: transparent;
 }
-.oc-auto-root ::-webkit-scrollbar-thumb {
-  background: var(--oc-border-strong);
-  border-radius: 3px;
+.axoz-hub-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.11);
+  border-radius: 4px;
 }
-.oc-auto-root ::-webkit-scrollbar-thumb:hover {
-  background: var(--oc-text-muted);
-}
-
-/* React Flow Overrides */
-.oc-auto-root .react-flow__background {
-  background-color: var(--oc-bg-canvas);
-  transition: background-color 220ms ease;
+.axoz-hub-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(59, 130, 246, 0.42);
 }
 
-.oc-auto-root .react-flow__attribution {
-  display: none;
+.axoz-surface-hairline {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.028) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.028) 1px, transparent 1px);
+  background-size: 36px 36px;
 }
 
-.oc-auto-root .react-flow__edge-path {
-  stroke-linecap: round;
-  transition: stroke 180ms ease, stroke-width 180ms ease;
+/* Crisp cobalt architectural micro-dot grid (GPU-cheap, zero runtime canvas) */
+.axoz-cobalt-dots {
+  background-image: radial-gradient(rgba(59, 130, 246, 0.22) 1px, transparent 1px);
+  background-size: 16px 16px;
 }
 
-.oc-auto-root .react-flow__handle {
-  width: 10px;
-  height: 10px;
-  border: 2px solid var(--oc-bg-panel);
-  background: var(--oc-text-muted);
-  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 150ms ease;
+/* Subtle kinetic pixel-bar accent band inspired by Swiss editorial brutalism */
+.axoz-pixel-rail {
+  background-image:
+    linear-gradient(90deg, rgba(0, 56, 255, 0.92) 0%, rgba(37, 99, 235, 0.65) 55%, rgba(96, 165, 250, 0.18) 100%);
+  mask-image: repeating-linear-gradient(
+    90deg,
+    #000 0 8px,
+    transparent 8px 12px
+  );
+  -webkit-mask-image: repeating-linear-gradient(
+    90deg,
+    #000 0 8px,
+    transparent 8px 12px
+  );
 }
 
-.oc-auto-root .react-flow__handle:hover {
-  transform: scale(1.38);
-  background: var(--oc-accent-bright);
-}
-
-.oc-auto-root .react-flow__selection {
-  background: var(--oc-accent-soft);
-  border: 1px solid var(--oc-accent-border);
-}
-
-.oc-auto-root .react-flow__node:focus-visible {
-  outline: none;
-}
-
-.oc-auto-root .react-flow__edgelabel-renderer {
-  pointer-events: none;
-}
-
-/* Enterprise Motion System (Compositor-only GPU properties) */
-@keyframes ocEdgeFlow {
-  from {
-    stroke-dashoffset: 24;
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
-@keyframes ocNodeRunningGlow {
-  0%, 100% {
-    box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.25), 0 8px 26px rgba(45, 212, 191, 0.14);
-  }
-  50% {
-    box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.45), 0 10px 32px rgba(45, 212, 191, 0.26);
-  }
-}
-
-@keyframes ocDeckFloatIn {
-  from {
-    opacity: 0;
-    transform: translateY(8px) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes ocSuccessPop {
+/* Smooth cobalt signal pulse along horizontal connectors (compositor-only) */
+@keyframes axoz-signal-flow-ltr {
   0% {
-    transform: scale(0.98);
+    transform: translateX(-100%);
+    opacity: 0;
   }
-  55% {
-    transform: scale(1.015);
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
   }
   100% {
-    transform: scale(1);
+    transform: translateX(220%);
+    opacity: 0;
   }
 }
 
-.oc-auto-root .oc-edge-running {
-  stroke-dasharray: 6 6;
-  animation: ocEdgeFlow 0.65s linear infinite;
+@keyframes axoz-signal-flow-rtl {
+  0% {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(-220%);
+    opacity: 0;
+  }
 }
 
-.oc-auto-root .oc-node-running {
-  animation: ocNodeRunningGlow 1.35s ease-in-out infinite;
+.axoz-signal-pulse {
+  animation: axoz-signal-flow-ltr 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
 }
 
-.oc-auto-root .oc-node-success-pop {
-  animation: ocSuccessPop 260ms cubic-bezier(0.16, 1, 0.3, 1);
+.axoz-hub-root[dir="rtl"] .axoz-signal-pulse {
+  animation-name: axoz-signal-flow-rtl;
 }
 
-.oc-auto-root .oc-animate-in {
-  animation: ocDeckFloatIn 200ms cubic-bezier(0.16, 1, 0.3, 1);
+.axoz-signal-paused {
+  animation-play-state: paused !important;
+  opacity: 0.2 !important;
 }
 
-/* Google AI Studio-inspired Idle/Frozen composer softening */
-.oc-auto-root .oc-composer-idle {
-  opacity: 0.86;
-  transform: translateY(1px);
-  transition: opacity 280ms cubic-bezier(0.16, 1, 0.3, 1),
-    transform 280ms cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 200ms ease,
-    box-shadow 220ms ease;
-}
-
-.oc-auto-root .oc-composer-active {
-  opacity: 1;
-  transform: translateY(0);
-  border-color: var(--oc-border-strong);
-  box-shadow: var(--oc-shadow-md);
-  transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1),
-    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 180ms ease,
-    box-shadow 220ms ease;
-}
-
-/* Smooth Drag Resize handle */
-.oc-auto-root .oc-resize-handle {
-  width: 6px;
-  cursor: col-resize;
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  z-index: 30;
-  transition: background-color 150ms ease;
-}
-.oc-auto-root .oc-resize-handle:hover,
-.oc-auto-root .oc-resize-handle[data-dragging="true"] {
-  background-color: var(--oc-accent-border);
-}
-
-/* Pro MiniMap radar container inside Bottom-Right Deck */
-.oc-auto-root .oc-deck-minimap {
-  position: relative !important;
-  inset: auto !important;
-  margin: 0 !important;
-  background-color: var(--oc-bg-input) !important;
-  background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
-  background-size: 16px 16px;
-  border: 1px solid var(--oc-border-subtle) !important;
-  border-radius: 10px !important;
-  overflow: hidden;
-  width: 100% !important;
-  height: 132px !important;
-  transition: opacity 200ms ease, border-color 180ms ease;
-}
-
-.oc-auto-root[data-oc-theme="light"] .oc-deck-minimap {
-  background-image:
-    linear-gradient(to right, rgba(15, 23, 42, 0.045) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(15, 23, 42, 0.045) 1px, transparent 1px);
-}
-
-.oc-auto-root .oc-deck-minimap:hover {
-  border-color: var(--oc-accent-border) !important;
-}
-
-.oc-auto-root .oc-deck-minimap svg {
-  width: 100% !important;
-  height: 100% !important;
-  display: block;
-}
-
-.oc-auto-root .oc-deck-minimap .react-flow__minimap-mask {
-  stroke: var(--oc-accent-bright);
-  stroke-width: 1.5px;
-}
-
-@keyframes ocFolderPulse {
+/* Subtle Google-style calm sheen & ambient motion for the transparent Axoz mark */
+@keyframes axoz-logo-float {
   0%, 100% {
-    box-shadow: 0 0 0 1px var(--oc-accent-border), 0 0 10px rgba(45, 212, 191, 0.22);
+    transform: translateY(0) scale(1);
+    filter: drop-shadow(0 0 8px rgba(37, 99, 235, 0.22));
   }
   50% {
-    box-shadow: 0 0 0 1.5px var(--oc-accent-bright), 0 0 16px rgba(45, 212, 191, 0.42);
+    transform: translateY(-0.5px) scale(1.03);
+    filter: drop-shadow(0 0 12px rgba(96, 165, 250, 0.28));
   }
 }
 
-.oc-auto-root .oc-folder-glow {
-  animation: ocFolderPulse 2.1s ease-in-out infinite;
+@keyframes axoz-logo-sheen {
+  0% {
+    transform: translateX(-140%) skewX(-20deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.45;
+  }
+  45% {
+    transform: translateX(140%) skewX(-20deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(140%) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+.axoz-logo-animated {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 6px;
+}
+
+.axoz-logo-animated > img {
+  animation: axoz-logo-float 6.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform, filter;
+}
+
+.axoz-logo-animated::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.35) 50%,
+    transparent 100%
+  );
+  width: 55%;
+  pointer-events: none;
+  animation: axoz-logo-sheen 6.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .oc-auto-root .oc-edge-running,
-  .oc-auto-root .oc-node-running,
-  .oc-auto-root .oc-node-success-pop,
-  .oc-auto-root .oc-animate-in,
-  .oc-auto-root .oc-folder-glow {
+  .axoz-hub-root * {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+  .axoz-logo-animated > img,
+  .axoz-logo-animated::after,
+  .axoz-signal-pulse {
     animation: none !important;
   }
 }
