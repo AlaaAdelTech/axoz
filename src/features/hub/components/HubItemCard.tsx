@@ -50,11 +50,11 @@ function getKindIcon(kind: HubKind, category?: string, slug = '') {
 }
 
 const FALLBACK_PALETTES = [
-  'from-[#1C1A17] to-[#111114] border-[#F97316]/25 text-[#FB923C]',
-  'from-[#111A18] to-[#111114] border-[#10B981]/25 text-[#34D399]',
-  'from-[#14171D] to-[#111114] border-[#3B82F6]/25 text-[#60A5FA]',
-  'from-[#1A1713] to-[#111114] border-[#F59E0B]/25 text-[#FBBF24]',
-  'from-[#18181B] to-[#111114] border-white/[0.14] text-[#E4E4E7]',
+  'from-[#1B1714] to-[#141416] border-[#C84B31]/25 text-[#DC5B40]',
+  'from-[#101A17] to-[#141416] border-[#5C9E82]/25 text-[#6EB094]',
+  'from-[#19191E] to-[#141416] border-[#EAE6DD]/[0.12] text-[#C5C0B6]',
+  'from-[#1A1612] to-[#141416] border-[#C98F3A]/25 text-[#D4A04A]',
+  'from-[#17171B] to-[#141416] border-[#EAE6DD]/[0.12] text-[#D4CFC4]',
 ];
 
 function hashIndex(input: string): number {
@@ -81,14 +81,20 @@ function RegistryVisualTile({
 
   if (item.iconUrl && !imgFailed) {
     return (
-      <div className={`${sizeClass} shrink-0 overflow-hidden rounded-xl border border-white/[0.12] bg-[#18181D]`}>
-        <img
-          src={item.iconUrl}
-          alt={item.displayName}
-          referrerPolicy="no-referrer"
-          onError={() => setImgFailed(true)}
-          className="h-full w-full object-cover"
-        />
+      <div className={`${sizeClass} shrink-0 overflow-hidden rounded-xl border border-[#EAE6DD]/[0.09] bg-[#19191C] p-1`}>
+        <div className="relative h-full w-full overflow-hidden rounded-[8px] bg-[#101012]">
+          <img
+            src={item.iconUrl}
+            alt={item.displayName}
+            referrerPolicy="no-referrer"
+            onError={() => setImgFailed(true)}
+            className="h-full w-full object-cover opacity-85 grayscale-[22%] brightness-[0.94] contrast-[1.04] transition-all duration-200 group-hover:opacity-100 group-hover:grayscale-0 group-hover:brightness-100"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 rounded-[8px] ring-1 ring-inset ring-black/20"
+          />
+        </div>
       </div>
     );
   }
@@ -124,36 +130,36 @@ export function OfficialItemCard({
     return (
       <article
         onClick={onInspect}
-        className="group flex cursor-pointer items-center justify-between gap-4 border-b border-white/[0.06] px-4 py-3.5 transition-colors last:border-b-0 hover:bg-white/[0.025]"
+        className="group flex cursor-pointer items-center justify-between gap-4 border-b border-[#EAE6DD]/[0.06] px-4 py-3.5 transition-colors last:border-b-0 hover:bg-[#EAE6DD]/[0.025]"
       >
         <div className="flex min-w-0 flex-1 items-center gap-3.5">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#10B981]/25 bg-gradient-to-br from-[#0E1D18] to-[#111114] text-[#10B981]">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#5C9E82]/25 bg-gradient-to-br from-[#0E1D18] to-[#141416] text-[#5C9E82]">
             <Icon className="h-5 w-5" />
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <h3 className="truncate text-[13.5px] font-semibold text-[#F4F4F5] group-hover:text-white">
+              <h3 className="truncate text-[13.5px] font-semibold text-[#EAE6DD] group-hover:text-white">
                 {item.displayName[locale]}
               </h3>
-              <span className="text-[11px] font-medium text-[#10B981]">
-                {locale === 'ar' ? 'رسمي' : 'Official'}
+              <span className="text-[11px] font-medium text-[#5C9E82]">
+                {locale === 'ar' ? 'موثّق من Axoz' : 'Verified by Axoz'}
               </span>
-              <span aria-hidden="true" className="text-[#52525B]">·</span>
-              <span className="text-[11px] text-[#71717A]">{KIND_LABEL[item.kind][locale]}</span>
-              <span aria-hidden="true" className="text-[#52525B]">·</span>
-              <span dir="ltr" className="font-mono text-[11px] text-[#71717A]">v{item.version}</span>
+              <span aria-hidden="true" className="text-[#595650]">·</span>
+              <span className="text-[11px] text-[#75716A]">{KIND_LABEL[item.kind][locale]}</span>
+              <span aria-hidden="true" className="text-[#595650]">·</span>
+              <span dir="ltr" className="font-mono text-[11px] text-[#75716A]">v{item.version}</span>
             </div>
-            <p className="mt-0.5 line-clamp-1 text-xs text-[#A1A1AA]">{item.summary[locale]}</p>
+            <p className="mt-0.5 line-clamp-1 text-xs text-[#9E9A92]">{item.summary[locale]}</p>
           </div>
         </div>
 
         <div className="shrink-0">
           {item.status === 'phase2' ? (
-            <span className="text-[11px] text-[#71717A]">
+            <span className="text-[11px] text-[#75716A]">
               {locale === 'ar' ? 'المرحلة 2' : 'Phase 2'}
             </span>
           ) : installed ? (
-            <span className="inline-flex items-center gap-1 text-xs font-medium text-[#10B981]">
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-[#5C9E82]">
               <Check className="h-3.5 w-3.5" />
               {locale === 'ar' ? 'مفعّل' : 'Installed'}
             </span>
@@ -164,7 +170,7 @@ export function OfficialItemCard({
                 e.stopPropagation();
                 onInstall();
               }}
-              className="h-8 whitespace-nowrap rounded-lg bg-[#F4F4F5] px-3 text-xs font-semibold text-[#09090B] hover:bg-white"
+              className="h-8 whitespace-nowrap rounded-lg bg-[#EAE6DD] px-3 text-xs font-semibold text-[#09090B] hover:bg-white"
             >
               {locale === 'ar' ? 'تثبيت' : 'Install'}
             </button>
@@ -177,25 +183,25 @@ export function OfficialItemCard({
   return (
     <article
       onClick={onInspect}
-      className="group flex h-full cursor-pointer flex-col justify-between rounded-xl border border-white/[0.08] bg-[#101015] p-5 transition-colors duration-150 hover:border-[#3B82F6]/45 hover:bg-[#13141C]"
+      className="axoz-card-surface group flex h-full cursor-pointer flex-col justify-between rounded-xl p-5"
     >
       <div>
         <div className="flex items-start justify-between gap-3">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[#10B981]/25 bg-gradient-to-br from-[#0F1E19] to-[#141418] text-[#10B981]">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[#5C9E82]/25 bg-gradient-to-br from-[#0F1E19] to-[#19191C] text-[#5C9E82]">
             <Icon className="h-5 w-5" />
           </div>
 
-          <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#10B981]">
+          <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#5C9E82]">
             <ShieldCheck className="h-3.5 w-3.5" />
-            <span>{locale === 'ar' ? 'Axoz رسمي' : 'Official'}</span>
+            <span>{locale === 'ar' ? 'موثّق من Axoz' : 'Verified by Axoz'}</span>
           </div>
         </div>
 
-        <h3 className="mt-4 text-[15px] font-semibold leading-snug text-[#F4F4F5] group-hover:text-white">
+        <h3 className="mt-4 text-[15px] font-semibold leading-snug text-[#EAE6DD] group-hover:text-white">
           {item.displayName[locale]}
         </h3>
 
-        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11.5px] text-[#71717A]">
+        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11.5px] text-[#75716A]">
           <span>{KIND_LABEL[item.kind][locale]}</span>
           <span aria-hidden="true">·</span>
           <span dir="ltr" className="font-mono">v{item.version}</span>
@@ -207,13 +213,13 @@ export function OfficialItemCard({
           </span>
         </div>
 
-        <p className="mt-3 line-clamp-2 text-[12.5px] leading-relaxed text-[#A1A1AA]">
+        <p className="mt-3 line-clamp-2 text-[12.5px] leading-relaxed text-[#9E9A92]">
           {item.summary[locale]}
         </p>
       </div>
 
-      <div className="mt-5 flex items-center justify-between gap-3 border-t border-white/[0.06] pt-3.5">
-        <span className="text-[11px] text-[#71717A]">
+      <div className="mt-5 flex items-center justify-between gap-3 border-t border-[#EAE6DD]/[0.06] pt-3.5">
+        <span className="text-[11px] text-[#75716A]">
           {item.status === 'phase2'
             ? locale === 'ar' ? 'المرحلة 2 · قريباً' : 'Phase 2 · Planned'
             : locale === 'ar' ? 'موثّق وجاهز' : 'Audited · ready'}
@@ -226,7 +232,7 @@ export function OfficialItemCard({
               e.stopPropagation();
               onInspect();
             }}
-            className="h-8 whitespace-nowrap rounded-lg border border-white/[0.12] px-3 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-white/[0.24] hover:text-[#F4F4F5]"
+            className="h-8 whitespace-nowrap rounded-lg border border-[#EAE6DD]/[0.12] px-3 text-xs font-medium text-[#9E9A92] transition-colors hover:border-[#EAE6DD]/[0.24] hover:text-[#EAE6DD]"
           >
             {locale === 'ar' ? 'التفاصيل' : 'Details'}
           </button>
@@ -237,7 +243,7 @@ export function OfficialItemCard({
               e.stopPropagation();
               onInspect();
             }}
-            className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#10B981]/35 bg-[#10B981]/10 px-3 text-xs font-semibold text-[#10B981]"
+            className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#5C9E82]/35 bg-[#5C9E82]/10 px-3 text-xs font-semibold text-[#5C9E82]"
           >
             <Check className="h-3.5 w-3.5" />
             <span>{locale === 'ar' ? 'مفعّل' : 'Installed'}</span>
@@ -249,7 +255,7 @@ export function OfficialItemCard({
               e.stopPropagation();
               onInstall();
             }}
-            className="h-8 whitespace-nowrap rounded-lg bg-[#F4F4F5] px-3.5 text-xs font-semibold text-[#09090B] transition-colors hover:bg-white"
+            className="h-8 whitespace-nowrap rounded-lg bg-[#EAE6DD] px-3.5 text-xs font-semibold text-[#09090B] transition-colors hover:bg-white"
           >
             {locale === 'ar' ? 'تثبيت' : 'Install'}
           </button>
@@ -278,32 +284,32 @@ export function ClawHubItemCard({
     return (
       <article
         onClick={onInspect}
-        className="group flex cursor-pointer items-center justify-between gap-4 border-b border-white/[0.06] px-4 py-3.5 transition-colors last:border-b-0 hover:bg-white/[0.025]"
+        className="group flex cursor-pointer items-center justify-between gap-4 border-b border-[#EAE6DD]/[0.06] px-4 py-3.5 transition-colors last:border-b-0 hover:bg-[#EAE6DD]/[0.025]"
       >
         <div className="flex min-w-0 flex-1 items-center gap-3.5">
           <RegistryVisualTile item={item} sizeClass="h-11 w-11" />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <h3 className="truncate text-[13.5px] font-semibold text-[#F4F4F5] group-hover:text-white">
+              <h3 className="truncate text-[13.5px] font-semibold text-[#EAE6DD] group-hover:text-white">
                 {item.displayName}
               </h3>
-              <span dir="ltr" className="text-[11px] text-[#71717A]">@{item.ownerHandle}</span>
-              <span aria-hidden="true" className="text-[#52525B]">·</span>
-              <span className="text-[11px] text-[#71717A]">{KIND_LABEL[item.kind][locale]}</span>
-              <span aria-hidden="true" className="text-[#52525B]">·</span>
-              <span dir="ltr" className="font-mono text-[11px] text-[#71717A]">
+              <span dir="ltr" className="text-[11px] text-[#75716A]">@{item.ownerHandle}</span>
+              <span aria-hidden="true" className="text-[#595650]">·</span>
+              <span className="text-[11px] text-[#75716A]">{KIND_LABEL[item.kind][locale]}</span>
+              <span aria-hidden="true" className="text-[#595650]">·</span>
+              <span dir="ltr" className="font-mono text-[11px] text-[#75716A]">
                 {formatCompact(item.stats.downloads)} dl
               </span>
             </div>
-            <p className="mt-0.5 line-clamp-1 text-xs text-[#A1A1AA]">
-              {item.summary || (locale === 'ar' ? 'مدرج في سجل OpenClaw ClawHub الرسمي.' : 'Listed on OpenClaw ClawHub.')}
+            <p className="mt-0.5 line-clamp-1 text-xs text-[#9E9A92]">
+              {item.summary || (locale === 'ar' ? 'مدرج في ClawHub.' : 'Listed on ClawHub.')}
             </p>
           </div>
         </div>
 
         <div className="shrink-0">
           {installed ? (
-            <span className="inline-flex items-center gap-1 text-xs font-medium text-[#10B981]">
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-[#5C9E82]">
               <Check className="h-3.5 w-3.5" />
               {locale === 'ar' ? 'مستورد' : 'Imported'}
             </span>
@@ -314,7 +320,7 @@ export function ClawHubItemCard({
                 e.stopPropagation();
                 onImport();
               }}
-              className="h-8 whitespace-nowrap rounded-lg border border-[#F97316]/35 bg-[#F97316]/10 px-3 text-xs font-semibold text-[#FB923C] hover:bg-[#F97316]/20"
+              className="h-8 whitespace-nowrap rounded-lg border border-[#C84B31]/35 bg-[#C84B31]/10 px-3 text-xs font-semibold text-[#DC5B40] hover:bg-[#C84B31]/20"
             >
               {locale === 'ar' ? 'استيراد' : 'Import'}
             </button>
@@ -327,35 +333,35 @@ export function ClawHubItemCard({
   return (
     <article
       onClick={onInspect}
-      className="group flex h-full cursor-pointer flex-col justify-between rounded-xl border border-white/[0.08] bg-[#111114] p-5 transition-colors duration-150 hover:border-[#F97316]/35 hover:bg-[#151519]"
+      className="axoz-card-surface group flex h-full cursor-pointer flex-col justify-between rounded-xl p-5"
     >
       <div>
         <div className="flex items-start justify-between gap-3">
           <RegistryVisualTile item={item} sizeClass="h-12 w-12" />
 
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#FB923C]">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#DC5B40]">
             <OpenClawMark className="h-3.5 w-3.5" />
             <span>{KIND_LABEL[item.kind][locale]}</span>
           </span>
         </div>
 
-        <h3 className="mt-4 line-clamp-1 text-[15px] font-semibold text-[#F4F4F5] group-hover:text-white">
+        <h3 className="mt-4 line-clamp-1 text-[15px] font-semibold text-[#EAE6DD] group-hover:text-white">
           {item.displayName}
         </h3>
 
-        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11.5px] text-[#71717A]">
+        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11.5px] text-[#75716A]">
           <span dir="ltr" className="truncate max-w-[130px]">@{item.ownerHandle}</span>
           <span aria-hidden="true">·</span>
           <span dir="ltr" className="font-mono">v{item.version}</span>
         </div>
 
-        <p className="mt-3 line-clamp-2 text-[12.5px] leading-relaxed text-[#A1A1AA]">
-          {item.summary || (locale === 'ar' ? 'مهارة أو إضافة مستوردة من سجل OpenClaw الرسمي.' : 'Listed on the official OpenClaw ClawHub registry.')}
+        <p className="mt-3 line-clamp-2 text-[12.5px] leading-relaxed text-[#9E9A92]">
+          {item.summary || (locale === 'ar' ? 'مهارة أو أداة متاحة عبر ClawHub.' : 'Tool or skill available via ClawHub.')}
         </p>
       </div>
 
-      <div className="mt-5 flex items-center justify-between gap-2 border-t border-white/[0.06] pt-3.5">
-        <div dir="ltr" className="flex items-center gap-3 font-mono text-[11px] tabular-nums text-[#71717A]">
+      <div className="mt-5 flex items-center justify-between gap-2 border-t border-[#EAE6DD]/[0.06] pt-3.5">
+        <div dir="ltr" className="flex items-center gap-3 font-mono text-[11px] tabular-nums text-[#75716A]">
           <span className="inline-flex items-center gap-1" title="Downloads">
             <Download className="h-3 w-3" />
             {formatCompact(item.stats.downloads)}
@@ -373,7 +379,7 @@ export function ClawHubItemCard({
               e.stopPropagation();
               onInspect();
             }}
-            className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#10B981]/35 bg-[#10B981]/10 px-3 text-xs font-semibold text-[#10B981]"
+            className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#5C9E82]/35 bg-[#5C9E82]/10 px-3 text-xs font-semibold text-[#5C9E82]"
           >
             <Check className="h-3.5 w-3.5" />
             <span>{locale === 'ar' ? 'مستورد' : 'Imported'}</span>
@@ -385,7 +391,7 @@ export function ClawHubItemCard({
               e.stopPropagation();
               onImport();
             }}
-            className="h-8 whitespace-nowrap rounded-lg border border-[#F97316]/35 bg-[#F97316]/10 px-3.5 text-xs font-semibold text-[#FB923C] transition-colors hover:bg-[#F97316]/20 hover:text-white"
+            className="h-8 whitespace-nowrap rounded-lg border border-[#C84B31]/35 bg-[#C84B31]/10 px-3.5 text-xs font-semibold text-[#DC5B40] transition-colors hover:bg-[#C84B31]/20 hover:text-white"
           >
             {locale === 'ar' ? 'استيراد' : 'Import'}
           </button>

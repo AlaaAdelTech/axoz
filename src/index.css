@@ -4,33 +4,31 @@
 
 /*
  * ============================================================================
- * Axoz Hub — Carbon Obsidian & Electric Cobalt Design Tokens
+ * Axoz Hub — Darkroom Silver × Archival Ivory × Signal Vermilion
  * ============================================================================
- * Matte Carbon Canvas (#060609 / #0B0B0F / #101015 / #15151C)
- * Titanium Alabaster Ink (#F4F4F6 / #A1A1AE / #71717F)
- * Signature Brand Accent: Electric Cobalt (#0038FF / #2563EB / #60A5FA)
- * Official Verified Status: Mineral Emerald (#10B981)
- * OpenClaw Registry Mark: Signal Coral (#F97316 / #FB923C)
- * Permission Notice Accent: Warm Amber (#F59E0B)
+ * Editorial identity anchored in the monochrome CRT-head & colossal lobster
+ * silver-gelatin artwork:
+ * - Warm matte darkroom charcoal canvas (#0D0D0E) and satin slate (#141416)
+ * - Archival warm ivory typography & primary actions (#EAE6DD)
+ * - Print-grade vermilion rust accent (#C84B31) for OpenClaw / ClawHub
+ * - Muted phosphor sage (#5C9E82) for Verified by Axoz & active states
+ * - Delicate 35mm analog film grain & crisp hairline borders
  */
 :root {
-  --ax-canvas: #060609;
-  --ax-rail: #0a0a0e;
-  --ax-surface: #101015;
-  --ax-elevated: #15151c;
-  --ax-line: rgba(255, 255, 255, 0.075);
-  --ax-line-strong: rgba(255, 255, 255, 0.16);
-  --ax-ink: #f4f4f6;
-  --ax-ink-secondary: #a1a1ae;
-  --ax-ink-muted: #71717f;
-  --ax-cobalt: #2563eb;
-  --ax-cobalt-vivid: #0038ff;
-  --ax-cobalt-soft: #60a5fa;
-  --ax-emerald: #10b981;
-  --ax-coral: #f97316;
-  --ax-coral-soft: #fb923c;
-  --ax-amber: #f59e0b;
-  --ax-danger: #ef4444;
+  --ax-canvas: #0d0d0e;
+  --ax-rail: #101012;
+  --ax-surface: #141416;
+  --ax-elevated: #1a1a1d;
+  --ax-line: rgba(234, 230, 221, 0.085);
+  --ax-line-strong: rgba(234, 230, 221, 0.19);
+  --ax-ink: #eae6dd;
+  --ax-ink-secondary: #9e9a92;
+  --ax-ink-muted: #6f6c66;
+  --ax-vermilion: #c84b31;
+  --ax-vermilion-bright: #dc5b40;
+  --ax-sage: #5c9e82;
+  --ax-amber: #c98f3a;
+  --ax-danger: #c84b31;
 }
 
 @layer base {
@@ -48,12 +46,17 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  ::selection {
+    background: rgba(200, 75, 49, 0.32);
+    color: #eae6dd;
+  }
+
   button:focus-visible,
   a:focus-visible,
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    outline: 2px solid rgba(59, 130, 246, 0.8);
+    outline: 2px solid rgba(234, 230, 221, 0.52);
     outline-offset: 2px;
   }
 }
@@ -76,7 +79,7 @@
 .axoz-hub-root[dir="rtl"] h3,
 .axoz-hub-root[dir="rtl"] h4 {
   letter-spacing: 0 !important;
-  line-height: 1.32;
+  line-height: 1.28;
 }
 
 .axoz-hub-root .font-mono,
@@ -90,108 +93,78 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Satin archival card surface with hairline bevel */
+.axoz-card-surface {
+  background-color: var(--ax-surface);
+  border: 1px solid var(--ax-line);
+  box-shadow: inset 0 1px 0 rgba(234, 230, 221, 0.045);
+  transition:
+    border-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.axoz-card-surface:hover {
+  background-color: #18181b;
+  border-color: rgba(234, 230, 221, 0.19);
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 1px 0 rgba(234, 230, 221, 0.08),
+    0 14px 34px rgba(0, 0, 0, 0.34);
+}
+
+/* Subtle 35mm darkroom grain overlay (zero performance cost, tactile print finish) */
+.axoz-film-grain {
+  background-image: radial-gradient(rgba(234, 230, 221, 0.06) 0.6px, transparent 0.6px);
+  background-size: 4px 4px;
+  opacity: 0.28;
+}
+
+/* Ultra-subtle CRT phosphor horizontal scanlines strictly for poster edges */
+.axoz-crt-scanlines {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0) 0px,
+    rgba(0, 0, 0, 0) 2px,
+    rgba(0, 0, 0, 0.16) 3px,
+    rgba(0, 0, 0, 0.16) 4px
+  );
+}
+
+/* Scrollbar */
 .axoz-hub-scroll::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
 }
 .axoz-hub-scroll::-webkit-scrollbar-track {
   background: transparent;
 }
 .axoz-hub-scroll::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.11);
-  border-radius: 4px;
+  background: rgba(234, 230, 221, 0.12);
+  border-radius: 3px;
 }
 .axoz-hub-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(59, 130, 246, 0.42);
+  background: rgba(234, 230, 221, 0.26);
 }
 
+/* Drafting grid tinted to warm archival silver */
 .axoz-surface-hairline {
   background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.028) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.028) 1px, transparent 1px);
-  background-size: 36px 36px;
+    linear-gradient(to right, rgba(234, 230, 221, 0.025) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(234, 230, 221, 0.025) 1px, transparent 1px);
+  background-size: 48px 48px;
 }
 
-/* Crisp cobalt architectural micro-dot grid (GPU-cheap, zero runtime canvas) */
-.axoz-cobalt-dots {
-  background-image: radial-gradient(rgba(59, 130, 246, 0.22) 1px, transparent 1px);
-  background-size: 16px 16px;
-}
-
-/* Subtle kinetic pixel-bar accent band inspired by Swiss editorial brutalism */
-.axoz-pixel-rail {
-  background-image:
-    linear-gradient(90deg, rgba(0, 56, 255, 0.92) 0%, rgba(37, 99, 235, 0.65) 55%, rgba(96, 165, 250, 0.18) 100%);
-  mask-image: repeating-linear-gradient(
-    90deg,
-    #000 0 8px,
-    transparent 8px 12px
-  );
-  -webkit-mask-image: repeating-linear-gradient(
-    90deg,
-    #000 0 8px,
-    transparent 8px 12px
-  );
-}
-
-/* Smooth cobalt signal pulse along horizontal connectors (compositor-only) */
-@keyframes axoz-signal-flow-ltr {
-  0% {
-    transform: translateX(-100%);
-    opacity: 0;
-  }
-  20% {
-    opacity: 1;
-  }
-  80% {
-    opacity: 1;
-  }
-  100% {
-    transform: translateX(220%);
-    opacity: 0;
-  }
-}
-
-@keyframes axoz-signal-flow-rtl {
-  0% {
-    transform: translateX(100%);
-    opacity: 0;
-  }
-  20% {
-    opacity: 1;
-  }
-  80% {
-    opacity: 1;
-  }
-  100% {
-    transform: translateX(-220%);
-    opacity: 0;
-  }
-}
-
-.axoz-signal-pulse {
-  animation: axoz-signal-flow-ltr 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-  will-change: transform, opacity;
-}
-
-.axoz-hub-root[dir="rtl"] .axoz-signal-pulse {
-  animation-name: axoz-signal-flow-rtl;
-}
-
-.axoz-signal-paused {
-  animation-play-state: paused !important;
-  opacity: 0.2 !important;
-}
-
-/* Subtle Google-style calm sheen & ambient motion for the transparent Axoz mark */
+/* Calm ambient sheen for the transparent Axoz mark */
 @keyframes axoz-logo-float {
   0%, 100% {
     transform: translateY(0) scale(1);
-    filter: drop-shadow(0 0 8px rgba(37, 99, 235, 0.22));
+    filter: drop-shadow(0 0 4px rgba(234, 230, 221, 0.06));
   }
   50% {
-    transform: translateY(-0.5px) scale(1.03);
-    filter: drop-shadow(0 0 12px rgba(96, 165, 250, 0.28));
+    transform: translateY(-0.5px) scale(1.015);
+    filter: drop-shadow(0 0 7px rgba(234, 230, 221, 0.12));
   }
 }
 
@@ -201,7 +174,7 @@
     opacity: 0;
   }
   20% {
-    opacity: 0.45;
+    opacity: 0.28;
   }
   45% {
     transform: translateX(140%) skewX(-20deg);
@@ -223,7 +196,7 @@
 }
 
 .axoz-logo-animated > img {
-  animation: axoz-logo-float 6.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: axoz-logo-float 8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
   will-change: transform, filter;
 }
 
@@ -234,12 +207,12 @@
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(255, 255, 255, 0.35) 50%,
+    rgba(234, 230, 221, 0.26) 50%,
     transparent 100%
   );
   width: 55%;
   pointer-events: none;
-  animation: axoz-logo-sheen 6.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  animation: axoz-logo-sheen 8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -249,8 +222,7 @@
     animation-duration: 0.01ms !important;
   }
   .axoz-logo-animated > img,
-  .axoz-logo-animated::after,
-  .axoz-signal-pulse {
+  .axoz-logo-animated::after {
     animation: none !important;
   }
 }

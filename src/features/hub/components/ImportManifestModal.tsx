@@ -92,32 +92,32 @@ export function ImportManifestModal({
             exit={{ opacity: 0, scale: 0.97, y: 6 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
             dir={locale === 'ar' ? 'rtl' : 'ltr'}
-            className="relative z-10 w-full max-w-lg rounded-2xl border border-white/[0.12] bg-[#111114] p-6 shadow-2xl"
+            className="relative z-10 w-full max-w-lg rounded-2xl border border-[#EAE6DD]/[0.12] bg-[#141416] p-6 shadow-2xl"
           >
             <button
               type="button"
               onClick={onClose}
               aria-label={locale === 'ar' ? 'إغلاق' : 'Close'}
-              className="absolute end-4 top-4 inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#71717A] hover:bg-white/[0.05] hover:text-[#F4F4F5]"
+              className="absolute end-4 top-4 inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#75716A] hover:bg-[#EAE6DD]/[0.05] hover:text-[#EAE6DD]"
             >
               <X className="h-4 w-4" />
             </button>
 
-            <h3 id="import-manifest-title" className="text-lg font-bold text-[#F4F4F5]">
-              {locale === 'ar' ? 'استيراد Manifest أو رابط HTTPS' : 'Import Manifest or HTTPS URL'}
+            <h3 id="import-manifest-title" className="text-lg font-bold text-[#EAE6DD]">
+              {locale === 'ar' ? 'استيراد أداة خارجية' : 'Import external tool'}
             </h3>
-            <p className="mt-1 text-xs text-[#A1A1AA]">
+            <p className="mt-1 text-xs text-[#9E9A92]">
               {locale === 'ar'
-                ? 'أضف مهارة أو خادم MCP أو إضافة متوافقة مع OpenClaw عبر ملف JSON أو رابط عام آمن.'
-                : 'Add any OpenClaw-compatible skill, MCP server, or plugin via JSON manifest or public HTTPS URL.'}
+                ? 'أضف مهارة أو أداة ربط (MCP) أو إضافة متوافقة مع ClawHub عبر ملف JSON أو رابط HTTPS عام آمن.'
+                : 'Add any ClawHub-compatible skill, MCP connector, or plugin via JSON manifest or public HTTPS URL.'}
             </p>
 
-            <div className="mt-4 inline-flex gap-1 rounded-lg border border-white/[0.08] bg-[#0C0C0F] p-1">
+            <div className="mt-4 inline-flex gap-1 rounded-lg border border-[#EAE6DD]/[0.08] bg-[#0C0C0F] p-1">
               <button
                 type="button"
                 onClick={() => setMode('json')}
                 className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                  mode === 'json' ? 'bg-[#1D1D23] text-[#F4F4F5]' : 'text-[#71717A] hover:text-[#F4F4F5]'
+                  mode === 'json' ? 'bg-[#212125] text-[#EAE6DD]' : 'text-[#75716A] hover:text-[#EAE6DD]'
                 }`}
               >
                 <FileJson className="h-3.5 w-3.5" />
@@ -127,7 +127,7 @@ export function ImportManifestModal({
                 type="button"
                 onClick={() => setMode('url')}
                 className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                  mode === 'url' ? 'bg-[#1D1D23] text-[#F4F4F5]' : 'text-[#71717A] hover:text-[#F4F4F5]'
+                  mode === 'url' ? 'bg-[#212125] text-[#EAE6DD]' : 'text-[#75716A] hover:text-[#EAE6DD]'
                 }`}
               >
                 <Link2 className="h-3.5 w-3.5" />
@@ -142,7 +142,7 @@ export function ImportManifestModal({
                   rows={8}
                   value={manifestText}
                   onChange={(e) => setManifestText(e.target.value)}
-                  className="w-full rounded-lg border border-white/[0.12] bg-[#0C0C0F] p-3 font-mono text-xs leading-relaxed text-[#F4F4F5] focus:border-[#10B981]/60 focus:outline-none"
+                  className="w-full rounded-lg border border-[#EAE6DD]/[0.12] bg-[#0C0C0F] p-3 font-mono text-xs leading-relaxed text-[#EAE6DD] focus:border-[#5C9E82]/60 focus:outline-none"
                 />
               ) : (
                 <input
@@ -151,13 +151,13 @@ export function ImportManifestModal({
                   value={urlText}
                   onChange={(e) => setUrlText(e.target.value)}
                   placeholder="https://example.com/openclaw.plugin.json"
-                  className="h-10 w-full rounded-lg border border-white/[0.12] bg-[#0C0C0F] px-3.5 font-mono text-xs text-[#F4F4F5] placeholder:text-[#52525B] focus:border-[#10B981]/60 focus:outline-none"
+                  className="h-10 w-full rounded-lg border border-[#EAE6DD]/[0.12] bg-[#0C0C0F] px-3.5 font-mono text-xs text-[#EAE6DD] placeholder:text-[#595650] focus:border-[#5C9E82]/60 focus:outline-none"
                 />
               )}
             </div>
 
-            <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-[#F59E0B]/22 bg-[#F59E0B]/[0.06] p-3 text-[11px] leading-relaxed text-[#FDE68A]">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#F59E0B]" />
+            <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-[#C98F3A]/22 bg-[#C98F3A]/[0.06] p-3 text-[11px] leading-relaxed text-[#E5C585]">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#C98F3A]" />
               <span>
                 {locale === 'ar'
                   ? 'التكاملات المخصصة لا تخضع لتدقيق Axoz الرسمي، وتبدأ في الوضع المعزول (Sandbox) على مسؤولية المستخدم.'
@@ -165,12 +165,12 @@ export function ImportManifestModal({
               </span>
             </div>
 
-            <label className="mt-3.5 flex cursor-pointer items-start gap-2.5 text-xs text-[#D4D4D8]">
+            <label className="mt-3.5 flex cursor-pointer items-start gap-2.5 text-xs text-[#C5C0B6]">
               <input
                 type="checkbox"
                 checked={acceptedRisk}
                 onChange={(e) => setAcceptedRisk(e.target.checked)}
-                className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[#F97316]"
+                className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[#C84B31]"
               />
               <span>
                 {locale === 'ar'
@@ -179,20 +179,20 @@ export function ImportManifestModal({
               </span>
             </label>
 
-            {error && <p className="mt-3 text-xs font-medium text-[#F59E0B]">{error}</p>}
+            {error && <p className="mt-3 text-xs font-medium text-[#C98F3A]">{error}</p>}
 
             <div className="mt-5 flex items-center justify-end gap-2.5">
               <button
                 type="button"
                 onClick={onClose}
-                className="h-9 rounded-lg border border-white/[0.12] px-4 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5]"
+                className="h-9 rounded-lg border border-[#EAE6DD]/[0.12] px-4 text-xs font-medium text-[#9E9A92] hover:text-[#EAE6DD]"
               >
                 {locale === 'ar' ? 'إلغاء' : 'Cancel'}
               </button>
               <button
                 type="submit"
                 disabled={!acceptedRisk || loading}
-                className="h-9 rounded-lg bg-[#F4F4F5] px-4 text-xs font-semibold text-[#09090B] hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
+                className="h-9 rounded-lg bg-[#EAE6DD] px-4 text-xs font-semibold text-[#09090B] hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {loading
                   ? locale === 'ar' ? 'جاري التحقق والاستيراد...' : 'Validating & importing...'

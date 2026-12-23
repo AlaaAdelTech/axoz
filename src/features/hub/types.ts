@@ -5,7 +5,7 @@ export type HubView =
   | 'clawhub-skills'
   | 'mcp-servers'
   | 'plugins'
-  | 'terminal-agents'
+  | 'docs'
   | 'apps'
   | 'installed'
   | 'settings';

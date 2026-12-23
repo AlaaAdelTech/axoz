@@ -1,19 +1,19 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ArrowRight,
-  ArrowUpRight,
   Blocks,
   Bot,
-  MessageCircle,
+  BookOpen,
   Server,
   ShieldCheck,
 } from 'lucide-react';
+import { motion, useMotionValue, useSpring, useTransform } from 'framer-motion';
+import heroPoster from '../../../assets/images/axoz_crt_lobster_hero_1798016112181.jpg';
 import type { ClawHubItem, Locale } from '../types';
-import openclawPromoCampaign from '../../../assets/images/openclaw_marketplace_promo_1798006397337.jpg';
-import { AgentLogo, type AgentLogoKey } from './AgentLogos';
+import { SparkCounter } from './SparkCounter';
 
 /**
- * Transparent Axoz ribbon mark with subtle Google-inspired calm sheen.
+ * Transparent Axoz ribbon mark with subtle calm sheen.
  */
 export function AxozLogoAnimated({
   size = 28,
@@ -38,7 +38,7 @@ export function AxozLogoAnimated({
 }
 
 /**
- * Geometric OpenClaw emblem — precision vector mark tuned to coral-copper.
+ * Geometric OpenClaw emblem — precision vector mark tuned to print vermilion.
  */
 export function OpenClawMark({
   className = 'h-5 w-5',
@@ -58,8 +58,8 @@ export function OpenClawMark({
       {!monochrome && (
         <defs>
           <linearGradient id="ax-oc-grad" x1="4" y1="4" x2="28" y2="28" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#FB923C" />
-            <stop offset="100%" stopColor="#EA580C" />
+            <stop offset="0%" stopColor="#DC5B40" />
+            <stop offset="100%" stopColor="#A93822" />
           </linearGradient>
         </defs>
       )}
@@ -69,14 +69,14 @@ export function OpenClawMark({
       />
       <path
         d="M11.8 21.8C13.2 23.1 14.6 23.6 16 23.6C17.4 23.6 18.8 23.1 20.2 21.8"
-        stroke="#060609"
+        stroke="#0D0D0E"
         strokeWidth="1.9"
         strokeLinecap="round"
-        opacity={monochrome ? 0.5 : 0.8}
+        opacity={monochrome ? 0.45 : 0.85}
       />
       <path
         d="M15.99 5.5L13.5 12.2"
-        stroke={monochrome ? 'currentColor' : '#FED7AA'}
+        stroke={monochrome ? 'currentColor' : '#F3D0C5'}
         strokeWidth="1.4"
         strokeLinecap="round"
         opacity="0.55"
@@ -86,7 +86,8 @@ export function OpenClawMark({
 }
 
 /**
- * Larger crisp OpenClaw icon tile with deterministic artwork fallback.
+ * Darkroom-framed registry icon tile so upstream PNG icons blend naturally
+ * with the archival charcoal and warm ivory palette.
  */
 function RegistryIconTile({
   item,
@@ -99,140 +100,245 @@ function RegistryIconTile({
   const Icon = item.kind === 'mcp-server' ? Server : item.kind === 'plugin' ? Blocks : Bot;
 
   return (
-    <button
+    <motion.button
       type="button"
       onClick={onClick}
+      whileHover={{ y: -2 }}
+      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
       title={`${item.displayName} · @${item.ownerHandle}`}
-      className="group relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/14 bg-[#101016]/90 backdrop-blur-md transition-transform duration-150 hover:-translate-y-0.5 hover:border-[#3B82F6]/70"
+      className="group relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#EAE6DD]/[0.1] bg-[#161618] p-1 transition-colors duration-150 hover:border-[#EAE6DD]/[0.28]"
     >
       {item.iconUrl && !failed ? (
-        <img
-          src={item.iconUrl}
-          alt={item.displayName}
-          referrerPolicy="no-referrer"
-          onError={() => setFailed(true)}
-          className="h-full w-full object-cover"
-        />
+        <div className="relative h-full w-full overflow-hidden rounded-[5px] bg-[#0D0D0E]">
+          <img
+            src={item.iconUrl}
+            alt={item.displayName}
+            referrerPolicy="no-referrer"
+            onError={() => setFailed(true)}
+            className="h-full w-full object-cover opacity-80 grayscale-[28%] contrast-[1.04] transition-all duration-200 group-hover:opacity-100 group-hover:grayscale-0"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 rounded-[5px] ring-1 ring-inset ring-black/25"
+          />
+        </div>
       ) : (
-        <Icon className="h-5 w-5 text-[#60A5FA]" />
+        <Icon className="h-4 w-4 text-[#9E9A92] transition-colors group-hover:text-[#EAE6DD]" />
       )}
-    </button>
+    </motion.button>
   );
 }
 
-const ECOSYSTEM_AGENTS: Array<{ key: AgentLogoKey; label: string }> = [
-  { key: 'claude', label: 'Claude Code' },
-  { key: 'codex', label: 'Codex' },
-  { key: 'gemini', label: 'Gemini CLI' },
-  { key: 'opencode', label: 'OpenCode' },
-  { key: 'cursor', label: 'Cursor' },
-  { key: 'copilot', label: 'Copilot' },
-  { key: 'openclaw', label: 'OpenClaw' },
-  { key: 'mcp', label: 'MCP' },
-];
-
 /**
- * Editorial Marketplace Campaign Spotlight:
- * Cobalt-carbon hero banner + real attached OpenClaw campaign artwork + ecosystem strip.
+ * Editorial Silver-Gelatin Hero Poster:
+ * - Features the CRT-head man with glowing oval eyes beneath steel radio towers
+ *   and the colossal archival-vermilion lobster representing OpenClaw.
+ * - Silky cinema aperture reveal + gentle mouse-tracked parallax depth.
+ * - Seamless integrated datum strip (exact count, no '+', no 'LIVE').
  */
 export function MarketplaceSpotlight({
   locale,
-  officialCount,
+  totalAvailable,
+  mcpCount,
+  skillsCount,
+  pluginsCount,
   liveItems,
   onOpenOfficial,
   onOpenClawHub,
-  onOpenTerminalAgents,
+  onOpenMcp,
+  onOpenPlugins,
+  onOpenDocs,
   onInspectSkill,
 }: {
   locale: Locale;
-  officialCount: number;
+  totalAvailable: number;
+  mcpCount: number;
+  skillsCount: number;
+  pluginsCount: number;
   liveItems: ClawHubItem[];
   onOpenOfficial: () => void;
   onOpenClawHub: () => void;
-  onOpenTerminalAgents: () => void;
+  onOpenMcp: () => void;
+  onOpenPlugins: () => void;
+  onOpenDocs: () => void;
   onInspectSkill: (item: ClawHubItem) => void;
 }) {
-  const previewIcons = liveItems.slice(0, 6);
+  const previewIcons = liveItems.slice(0, 8);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const pointerX = useMotionValue(0);
+  const pointerY = useMotionValue(0);
+  const smoothX = useSpring(pointerX, { stiffness: 120, damping: 24, mass: 0.5 });
+  const smoothY = useSpring(pointerY, { stiffness: 120, damping: 24, mass: 0.5 });
+  const parallaxX = useTransform(smoothX, [-0.5, 0.5], [10, -10]);
+  const parallaxY = useTransform(smoothY, [-0.5, 0.5], [7, -7]);
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = frameRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    pointerX.set((e.clientX - rect.left) / rect.width - 0.5);
+    pointerY.set((e.clientY - rect.top) / rect.height - 0.5);
+  };
+
+  const handleMouseLeave = () => {
+    pointerX.set(0);
+    pointerY.set(0);
+  };
+
+  const isRtl = locale === 'ar';
 
   return (
-    <section className="space-y-4">
-      {/* Full-width Hero Announcement Banner with Electric Cobalt Accent Rail */}
-      <div className="relative overflow-hidden rounded-2xl border border-white/[0.1] bg-[#0B0B10] min-h-[272px] flex flex-col justify-between p-6 sm:p-8 lg:p-9">
-        <img
-          src={openclawPromoCampaign}
-          alt="OpenClaw Marketplace"
-          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-75"
-        />
+    <section className="space-y-3.5">
+      <div
+        ref={frameRef}
+        onMouseMove={handleMouseMove}
+        onMouseLeave={handleMouseLeave}
+        className="relative overflow-hidden rounded-2xl border border-[#EAE6DD]/[0.1] bg-[#0D0D0E] shadow-[inset_0_1px_0_rgba(234,230,221,0.06),0_30px_70px_rgba(0,0,0,0.5)]"
+      >
+        {/* Full-bleed Parallax Silver-Gelatin CRT-Head & Colossal Lobster Artwork */}
+        <motion.div
+          initial={{ opacity: 0, scale: 1.06 }}
+          animate={{ opacity: 1, scale: 1.02 }}
+          transition={{ duration: 1.1, ease: [0.16, 1, 0.3, 1] }}
+          style={{ x: parallaxX, y: parallaxY }}
+          aria-hidden="true"
+          className="pointer-events-none absolute -inset-4 overflow-hidden"
+        >
+          <img
+            src={heroPoster}
+            alt=""
+            className={`h-full w-full object-cover object-center opacity-[0.9] sm:object-[72%_32%] ${
+              isRtl ? '-scale-x-100' : ''
+            }`}
+          />
+        </motion.div>
+
+        {/* Directional Darkroom Vignette (guarantees crisp typography on both LTR & RTL) */}
         <div
           aria-hidden="true"
           className={`pointer-events-none absolute inset-0 ${
-            locale === 'ar'
-              ? 'bg-gradient-to-l from-[#060609] via-[#060609]/88 to-[#060609]/30'
-              : 'bg-gradient-to-r from-[#060609] via-[#060609]/88 to-[#060609]/30'
+            isRtl
+              ? 'bg-[linear-gradient(to_left,#0D0D0E_0%,rgba(13,13,14,0.94)_42%,rgba(13,13,14,0.56)_68%,rgba(13,13,14,0.18)_100%)]'
+              : 'bg-[linear-gradient(to_right,#0D0D0E_0%,rgba(13,13,14,0.94)_42%,rgba(13,13,14,0.56)_68%,rgba(13,13,14,0.18)_100%)]'
           }`}
         />
+        {/* Bottom baseline fade for the datum strip */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_50%_60%_at_0%_0%,rgba(37,99,235,0.22),transparent_65%)]"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-[#0D0D0E] via-[#0D0D0E]/82 to-transparent"
         />
-        <div aria-hidden="true" className="axoz-pixel-rail pointer-events-none absolute inset-x-0 top-0 h-[3px]" />
+        {/* Delicate analog grain & CRT scanline texture */}
+        <div aria-hidden="true" className="axoz-film-grain pointer-events-none absolute inset-0" />
+        <div aria-hidden="true" className="axoz-crt-scanlines pointer-events-none absolute inset-0 opacity-[0.22]" />
 
-        <div className="relative z-10 max-w-2xl">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2">
-              <AxozLogoAnimated size={24} />
-              <span className="text-xs font-semibold text-[#F4F4F6]">Axoz Hub</span>
-            </div>
-            <span aria-hidden="true" className="text-[#525263]">×</span>
-            <div className="flex items-center gap-1.5">
-              <OpenClawMark className="h-5 w-5" />
-              <span className="text-xs font-semibold text-[#FB923C]">OpenClaw ClawHub</span>
-            </div>
-          </div>
-
-          <h1
-            className={`mt-4 text-2xl font-bold text-[#F4F4F6] sm:text-[36px] sm:leading-[1.14] [text-wrap:balance] ${
-              locale === 'ar' ? 'tracking-normal' : 'tracking-[-0.03em]'
-            }`}
-          >
-            {locale === 'ar'
-              ? 'سوق OpenClaw الرسمي بالكامل داخل Axoz Hub'
-              : 'The full OpenClaw marketplace inside Axoz Hub'}
-          </h1>
-
-          <p className="mt-2.5 max-w-xl text-sm leading-relaxed text-[#D4D4DD]">
-            {locale === 'ar'
-              ? 'استورد المهارات وخوادم MCP والإضافات ووكلاء الطرفية مباشرةً مع تحكم كامل في الصلاحيات وعزل تلقائي لكل إضافة مجتمعية.'
-              : 'Browse and import live skills, MCP servers, plugins, and ACP terminal agents with built-in permission policies and automatic sandbox defaults.'}
-          </p>
-        </div>
-
-        {/* Actions + Live Registry Icon Dock */}
-        <div className="relative z-10 mt-7 flex flex-wrap items-center justify-between gap-4 border-t border-white/[0.1] pt-5">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={onOpenClawHub}
-              className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-lg bg-[#2563EB] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#3B82F6]"
+        {/* Foreground Editorial Content */}
+        <div className="relative z-10 flex min-h-[390px] flex-col justify-between p-6 sm:min-h-[430px] sm:p-9 lg:p-11">
+          <div className="max-w-xl">
+            {/* Eyebrow */}
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+              className="inline-flex items-center gap-2.5 text-xs"
             >
-              <OpenClawMark className="h-4 w-4" monochrome />
-              <span>{locale === 'ar' ? 'استكشاف سوق OpenClaw' : 'Explore OpenClaw Hub'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={onOpenOfficial}
-              className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-lg border border-white/[0.18] bg-[#0F0F15]/85 px-4 text-xs font-semibold text-[#F4F4F6] backdrop-blur-md transition-colors hover:border-[#3B82F6]/50"
-            >
-              <ShieldCheck className="h-4 w-4 text-[#10B981]" />
-              <span>
-                {locale === 'ar'
-                  ? `تكاملات Axoz الرسمية (${officialCount})`
-                  : `Axoz Official (${officialCount})`}
+              <AxozLogoAnimated size={22} />
+              <span className="font-semibold tracking-[-0.01em] text-[#EAE6DD]">Axoz Hub</span>
+              <span aria-hidden="true" className="h-3 w-px bg-[#EAE6DD]/[0.2]" />
+              <span className="inline-flex items-center gap-1.5 font-medium text-[#C2BDB4]">
+                <OpenClawMark className="h-3.5 w-3.5" />
+                <span>{locale === 'ar' ? 'متوافق مع ClawHub' : 'ClawHub Compatible'}</span>
               </span>
-            </button>
+            </motion.div>
+
+            {/* Headline */}
+            <motion.h1
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.65, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+              className={`mt-5 text-[32px] font-bold leading-[1.15] text-[#EAE6DD] sm:text-[42px] [text-wrap:balance] ${
+                isRtl ? 'tracking-normal' : 'tracking-[-0.035em]'
+              }`}
+            >
+              {isRtl
+                ? 'منظومة الأدوات والربط في مكان واحد'
+                : 'One governed hub for every tool & connector'}
+            </motion.h1>
+
+            {/* Subcopy */}
+            <motion.p
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.65, delay: 0.15, ease: [0.16, 1, 0.3, 1] }}
+              className="mt-4 max-w-lg text-[14px] leading-[1.75] text-[#B8B4AC]"
+            >
+              {isRtl
+                ? 'اكتشف الأدوات الموثّقة من Axoz، واستورد المهارات والإضافات وأدوات الربط (MCP) مباشرةً من ClawHub ضمن بيئة عزل وصلاحيات دقيقة.'
+                : 'Deploy Verified by Axoz connectors alongside live MCP tools, skills, and plugins from ClawHub under granular sandbox policies.'}
+            </motion.p>
+
+            {/* Actions */}
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, delay: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className="mt-7 flex flex-wrap items-center gap-2.5"
+            >
+              <motion.button
+                type="button"
+                whileHover={{ y: -1 }}
+                whileTap={{ scale: 0.985 }}
+                onClick={onOpenClawHub}
+                className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-lg bg-[#EAE6DD] px-5 text-xs font-semibold text-[#0D0D0E] transition-colors hover:bg-[#F5F2EC]"
+              >
+                <OpenClawMark className="h-3.5 w-3.5" monochrome />
+                <span>{isRtl ? 'تصفّح ClawHub' : 'Browse ClawHub'}</span>
+              </motion.button>
+
+              <motion.button
+                type="button"
+                whileHover={{ y: -1 }}
+                whileTap={{ scale: 0.985 }}
+                onClick={onOpenOfficial}
+                className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-lg border border-[#EAE6DD]/[0.18] bg-[#141416]/85 px-4 text-xs font-semibold text-[#EAE6DD] backdrop-blur-sm transition-colors hover:border-[#5C9E82]/55"
+              >
+                <ShieldCheck className="h-4 w-4 text-[#5C9E82]" />
+                <span>{isRtl ? 'موثّق من Axoz' : 'Verified by Axoz'}</span>
+              </motion.button>
+
+              <button
+                type="button"
+                onClick={onOpenDocs}
+                className="inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-medium text-[#9E9A92] transition-colors hover:text-[#EAE6DD]"
+              >
+                <BookOpen className="h-3.5 w-3.5" />
+                <span>{isRtl ? 'التوثيق' : 'Docs'}</span>
+                <ArrowRight className={`h-3.5 w-3.5 ${isRtl ? 'rotate-180' : ''}`} />
+              </button>
+            </motion.div>
           </div>
 
-          <div className="flex items-center gap-2 overflow-x-auto">
+          {/* Seamless Baseline Datum Strip (exact count, no '+', no 'LIVE') */}
+          <SparkCounter
+            locale={locale}
+            totalAvailable={totalAvailable}
+            mcpCount={mcpCount}
+            skillsCount={skillsCount}
+            pluginsCount={pluginsCount}
+            onOpenMcp={onOpenMcp}
+            onOpenSkills={onOpenClawHub}
+            onOpenPlugins={onOpenPlugins}
+          />
+        </div>
+      </div>
+
+      {/* Subdued Harmonized Live Dock Below Poster */}
+      {previewIcons.length > 0 && (
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.32, ease: [0.16, 1, 0.3, 1] }}
+          className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#EAE6DD]/[0.075] bg-[#121214] px-4 py-3"
+        >
+          <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
             {previewIcons.map((skill) => (
               <RegistryIconTile
                 key={skill.id}
@@ -241,113 +347,16 @@ export function MarketplaceSpotlight({
               />
             ))}
           </div>
-        </div>
-      </div>
-
-      {/* Campaign Promo Row — User's Attached Editorial Visuals */}
-      <div className="grid gap-4 lg:grid-cols-12">
-        {/* OpenClaw × Gemini Campaign Card */}
-        <button
-          type="button"
-          onClick={onOpenTerminalAgents}
-          className="group relative flex min-h-[196px] flex-col justify-end overflow-hidden rounded-2xl border border-white/[0.1] bg-[#0B0B10] p-5 text-start transition-colors hover:border-[#3B82F6]/55 lg:col-span-7"
-        >
-          <img
-            src="/assets/aistudio/image_c5cc879b.png"
-            alt="OpenClaw × Gemini — Terminal Agents"
-            referrerPolicy="no-referrer"
-            className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.03]"
-          />
-          <div
-            aria-hidden="true"
-            className={`pointer-events-none absolute inset-0 ${
-              locale === 'ar'
-                ? 'bg-gradient-to-l from-[#060609]/95 via-[#060609]/72 to-transparent'
-                : 'bg-gradient-to-r from-[#060609]/95 via-[#060609]/72 to-transparent'
-            }`}
-          />
-          <div className="relative z-10 max-w-md">
-            <div className="flex items-center gap-2 text-[11px] font-semibold">
-              <OpenClawMark className="h-4 w-4" />
-              <span className="text-[#FB923C]">OpenClaw</span>
-              <span className="text-[#71717F]">×</span>
-              <AgentLogo harness="gemini" className="h-3.5 w-3.5" />
-              <span className="text-[#93C5FD]">Gemini CLI</span>
-            </div>
-            <h2 className="mt-2 text-lg font-bold leading-snug text-[#F4F4F6]">
-              {locale === 'ar'
-                ? 'وكلاء الطرفية — كل الوكلاء في جسر واحد'
-                : 'Terminal Agents — one governed ACP bridge'}
-            </h2>
-            <span className="mt-2.5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#60A5FA] group-hover:text-white">
-              <span>{locale === 'ar' ? 'فتح قسم وكلاء الطرفية' : 'Open Terminal Agents'}</span>
-              <ArrowRight className={`h-3.5 w-3.5 ${locale === 'ar' ? 'rotate-180' : ''}`} />
+          <div className="flex items-center gap-2 text-[11.5px] text-[#8E8A82]">
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#5C9E82]" />
+            <span>
+              {isRtl
+                ? 'كل أداة خارجية تبدأ تلقائياً في وضع العزل (Sandbox)'
+                : 'All external tools default to isolated Sandbox mode'}
             </span>
           </div>
-        </button>
-
-        {/* OpenClaw Discord Community Promo Card */}
-        <a
-          href="https://discord.com/invite/clawd"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="group relative flex min-h-[196px] flex-col justify-end overflow-hidden rounded-2xl border border-white/[0.1] bg-[#0B0B10] p-5 text-start transition-colors hover:border-[#F97316]/50 lg:col-span-5"
-        >
-          <img
-            src="/assets/aistudio/image_195080e9.png"
-            alt="OpenClaw Community on Discord"
-            referrerPolicy="no-referrer"
-            className="pointer-events-none absolute inset-0 h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.03]"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060609] via-[#060609]/80 to-transparent"
-          />
-          <div className="relative z-10">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#FB923C]">
-              <MessageCircle className="h-3.5 w-3.5" />
-              <span>{locale === 'ar' ? 'مجتمع OpenClaw' : 'OpenClaw Community'}</span>
-            </div>
-            <h2 className="mt-1.5 text-base font-bold text-[#F4F4F6]">
-              {locale === 'ar' ? 'انضم إلى المطورين على Discord' : 'Pull up a chair on Discord'}
-            </h2>
-            <span className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[#D4D4DD] group-hover:text-white">
-              <span>{locale === 'ar' ? 'دخول المجتمع' : 'Join Discord'}</span>
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </span>
-          </div>
-        </a>
-      </div>
-
-      {/* Slim Monochrome Compatible Agents Bar + Official Guarantee */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/[0.08] bg-[#0E0E13] px-5 py-3.5">
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-          <span className="text-[11px] font-medium text-[#71717F]">
-            {locale === 'ar' ? 'متوافق مع' : 'Works with'}
-          </span>
-          {ECOSYSTEM_AGENTS.map((a) => (
-            <button
-              key={a.key}
-              type="button"
-              onClick={onOpenTerminalAgents}
-              className="inline-flex items-center gap-1.5 text-[#A1A1AE] transition-colors hover:text-[#F4F4F6]"
-            >
-              <AgentLogo harness={a.key} className="h-4 w-4" monochrome />
-              <span className="text-xs font-medium">{a.label}</span>
-            </button>
-          ))}
-        </div>
-
-        <button
-          type="button"
-          onClick={onOpenOfficial}
-          className="relative z-10 inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-[#10B981] hover:text-white"
-        >
-          <ShieldCheck className="h-3.5 w-3.5" />
-          <span>{locale === 'ar' ? 'تكاملات رسمية معزولة' : 'Audited Official'}</span>
-          <ArrowRight className={`h-3.5 w-3.5 ${locale === 'ar' ? 'rotate-180' : ''}`} />
-        </button>
-      </div>
+        </motion.div>
+      )}
     </section>
   );
 }

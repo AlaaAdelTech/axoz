@@ -109,14 +109,14 @@ export function PermissionsModal({
             exit={{ opacity: 0, scale: 0.97, y: 6 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
             dir={locale === 'ar' ? 'rtl' : 'ltr'}
-            className="relative z-10 flex max-h-[88vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-white/[0.12] bg-[#111114] shadow-2xl"
+            className="relative z-10 flex max-h-[88vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[#EAE6DD]/[0.12] bg-[#141416] shadow-2xl"
           >
             {/* Header */}
-            <div className="flex shrink-0 items-start justify-between gap-4 border-b border-white/[0.08] px-6 py-4">
+            <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[#EAE6DD]/[0.08] px-6 py-4">
               <div className="min-w-0">
                 <div
                   className={`flex items-center gap-1.5 text-xs font-medium ${
-                    isOfficial ? 'text-[#10B981]' : 'text-[#F59E0B]'
+                    isOfficial ? 'text-[#5C9E82]' : 'text-[#C98F3A]'
                   }`}
                 >
                   {isOfficial ? (
@@ -128,7 +128,7 @@ export function PermissionsModal({
                     {locale === 'ar' ? 'الصلاحيات وسياسة التشغيل' : 'Permissions & Runtime Policy'}
                   </span>
                 </div>
-                <h3 id="perm-modal-title" className="mt-1 truncate text-base font-semibold text-[#F4F4F5]">
+                <h3 id="perm-modal-title" className="mt-1 truncate text-base font-semibold text-[#EAE6DD]">
                   {item.displayName}
                 </h3>
               </div>
@@ -136,7 +136,7 @@ export function PermissionsModal({
                 type="button"
                 onClick={onClose}
                 aria-label={locale === 'ar' ? 'إغلاق' : 'Close'}
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-white/[0.06] hover:text-[#F4F4F5]"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#9E9A92] hover:bg-[#EAE6DD]/[0.06] hover:text-[#EAE6DD]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -146,7 +146,7 @@ export function PermissionsModal({
             <div className="axoz-hub-scroll flex-1 space-y-6 overflow-y-auto px-6 py-5">
               {/* Access Mode */}
               <div>
-                <label className="text-xs font-semibold text-[#F4F4F5]">
+                <label className="text-xs font-semibold text-[#EAE6DD]">
                   {locale === 'ar' ? 'نطاق الوصول والتشغيل' : 'Execution Access Mode'}
                 </label>
                 <div className="mt-2.5 grid gap-2 sm:grid-cols-3">
@@ -159,12 +159,12 @@ export function PermissionsModal({
                         onClick={() => setAccessMode(mode)}
                         className={`rounded-xl border p-3 text-start transition-colors ${
                           active
-                            ? 'border-[#10B981]/50 bg-[#10B981]/10 text-[#F4F4F5]'
-                            : 'border-white/[0.08] bg-[#0C0C0F] text-[#A1A1AA] hover:border-white/[0.16]'
+                            ? 'border-[#5C9E82]/50 bg-[#5C9E82]/10 text-[#EAE6DD]'
+                            : 'border-[#EAE6DD]/[0.08] bg-[#0C0C0F] text-[#9E9A92] hover:border-[#EAE6DD]/[0.16]'
                         }`}
                       >
                         <div className="text-xs font-semibold">{ACCESS_MODE_LABEL[mode][locale]}</div>
-                        <div className="mt-1 text-[11px] leading-snug text-[#71717A]">
+                        <div className="mt-1 text-[11px] leading-snug text-[#75716A]">
                           {locale === 'ar'
                             ? ACCESS_MODE_LABEL[mode].descAr
                             : ACCESS_MODE_LABEL[mode].descEn}
@@ -176,19 +176,19 @@ export function PermissionsModal({
               </div>
 
               {/* Guardrails */}
-              <div className="space-y-2.5 border-t border-white/[0.07] pt-5">
-                <div className="text-xs font-semibold text-[#F4F4F5]">
+              <div className="space-y-2.5 border-t border-[#EAE6DD]/[0.07] pt-5">
+                <div className="text-xs font-semibold text-[#EAE6DD]">
                   {locale === 'ar' ? 'قيود الأمان والموافقة' : 'Safety Guardrails'}
                 </div>
 
-                <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-white/[0.07] bg-[#0C0C0F] px-4 py-3">
+                <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-[#EAE6DD]/[0.07] bg-[#0C0C0F] px-4 py-3">
                   <div>
-                    <div className="text-xs font-medium text-[#F4F4F5]">
+                    <div className="text-xs font-medium text-[#EAE6DD]">
                       {locale === 'ar'
                         ? 'طلب موافقة بشرية قبل الإجراءات الحساسة'
                         : 'Require human approval for write/send actions'}
                     </div>
-                    <div className="mt-0.5 text-[11px] text-[#71717A]">
+                    <div className="mt-0.5 text-[11px] text-[#75716A]">
                       {locale === 'ar'
                         ? 'يوقف إرسال الرسائل أو تعديل الطلبات حتى يوافق المشرف.'
                         : 'Pause outbound sends and record updates until confirmed.'}
@@ -198,18 +198,18 @@ export function PermissionsModal({
                     type="checkbox"
                     checked={requireApprovalForWrites}
                     onChange={(e) => setRequireApprovalForWrites(e.target.checked)}
-                    className="h-4 w-4 shrink-0 rounded accent-[#10B981]"
+                    className="h-4 w-4 shrink-0 rounded accent-[#5C9E82]"
                   />
                 </label>
 
-                <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-white/[0.07] bg-[#0C0C0F] px-4 py-3">
+                <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-[#EAE6DD]/[0.07] bg-[#0C0C0F] px-4 py-3">
                   <div>
-                    <div className="text-xs font-medium text-[#F4F4F5]">
+                    <div className="text-xs font-medium text-[#EAE6DD]">
                       {locale === 'ar'
                         ? 'السماح بالاتصال الخارجي بالإنترنت'
                         : 'Allow outbound external network requests'}
                     </div>
-                    <div className="mt-0.5 text-[11px] text-[#71717A]">
+                    <div className="mt-0.5 text-[11px] text-[#75716A]">
                       {locale === 'ar'
                         ? 'عطّل هذا الخيار لعزل التكامل داخل النظام فقط.'
                         : 'Disable to prevent external HTTP calls to third-party hosts.'}
@@ -219,22 +219,22 @@ export function PermissionsModal({
                     type="checkbox"
                     checked={allowExternalNetwork}
                     onChange={(e) => setAllowExternalNetwork(e.target.checked)}
-                    className="h-4 w-4 shrink-0 rounded accent-[#10B981]"
+                    className="h-4 w-4 shrink-0 rounded accent-[#5C9E82]"
                   />
                 </label>
               </div>
 
               {/* Granular Scopes Matrix */}
-              <div className="border-t border-white/[0.07] pt-5">
+              <div className="border-t border-[#EAE6DD]/[0.07] pt-5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-[#F4F4F5]">
+                  <span className="text-xs font-semibold text-[#EAE6DD]">
                     {locale === 'ar' ? 'الصلاحيات الممنوحة (Scopes)' : 'Granted Scopes'}
                   </span>
-                  <span className="font-mono text-[11px] tabular-nums text-[#71717A]">
+                  <span className="font-mono text-[11px] tabular-nums text-[#75716A]">
                     {allowedScopes.length} / {mergedScopes.length}
                   </span>
                 </div>
-                <div className="mt-3 divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/[0.08] bg-[#0C0C0F]">
+                <div className="mt-3 divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-[#EAE6DD]/[0.08] bg-[#0C0C0F]">
                   {mergedScopes.map((scope) => {
                     const meta = KNOWN_SCOPES_META.find((m) => m.scope === scope);
                     const checked = allowedScopes.includes(scope);
@@ -246,28 +246,28 @@ export function PermissionsModal({
                           : locale === 'ar' ? 'منخفضة' : 'Low';
                     const riskColor =
                       meta?.risk === 'high'
-                        ? 'text-[#F59E0B]'
+                        ? 'text-[#C98F3A]'
                         : meta?.risk === 'medium'
-                          ? 'text-[#A1A1AA]'
-                          : 'text-[#10B981]';
+                          ? 'text-[#9E9A92]'
+                          : 'text-[#5C9E82]';
                     return (
                       <label
                         key={scope}
-                        className="flex cursor-pointer items-center justify-between gap-3 px-3.5 py-2.5 transition-colors hover:bg-white/[0.02]"
+                        className="flex cursor-pointer items-center justify-between gap-3 px-3.5 py-2.5 transition-colors hover:bg-[#EAE6DD]/[0.02]"
                       >
                         <div className="flex min-w-0 items-center gap-3">
                           <input
                             type="checkbox"
                             checked={checked}
                             onChange={() => toggleScope(scope)}
-                            className="h-3.5 w-3.5 shrink-0 rounded accent-[#10B981]"
+                            className="h-3.5 w-3.5 shrink-0 rounded accent-[#5C9E82]"
                           />
                           <div className="min-w-0">
-                            <div dir="ltr" className="font-mono text-[11px] text-[#F4F4F5]">
+                            <div dir="ltr" className="font-mono text-[11px] text-[#EAE6DD]">
                               {scope}
                             </div>
                             {meta && (
-                              <div className="text-[11px] text-[#71717A]">{meta[locale]}</div>
+                              <div className="text-[11px] text-[#75716A]">{meta[locale]}</div>
                             )}
                           </div>
                         </div>
@@ -281,9 +281,9 @@ export function PermissionsModal({
               </div>
 
               {/* Timeout, Rate Limit & Host Allowlist */}
-              <div className="grid gap-4 border-t border-white/[0.07] pt-5 sm:grid-cols-2">
+              <div className="grid gap-4 border-t border-[#EAE6DD]/[0.07] pt-5 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1.5 block text-xs font-medium text-[#A1A1AA]">
+                  <label className="mb-1.5 block text-xs font-medium text-[#9E9A92]">
                     {locale === 'ar' ? 'مهلة التنفيذ (ثانية)' : 'Timeout (seconds)'}
                   </label>
                   <input
@@ -292,11 +292,11 @@ export function PermissionsModal({
                     max={120}
                     value={timeoutSeconds}
                     onChange={(e) => setTimeoutSeconds(Number(e.target.value))}
-                    className="h-9 w-full rounded-lg border border-white/[0.1] bg-[#0C0C0F] px-3 font-mono text-xs tabular-nums text-[#F4F4F5]"
+                    className="h-9 w-full rounded-lg border border-[#EAE6DD]/[0.1] bg-[#0C0C0F] px-3 font-mono text-xs tabular-nums text-[#EAE6DD]"
                   />
                 </div>
                 <div>
-                  <label className="mb-1.5 block text-xs font-medium text-[#A1A1AA]">
+                  <label className="mb-1.5 block text-xs font-medium text-[#9E9A92]">
                     {locale === 'ar' ? 'الحد الأقصى (طلب/دقيقة)' : 'Rate limit (req/min)'}
                   </label>
                   <input
@@ -305,12 +305,12 @@ export function PermissionsModal({
                     max={600}
                     value={rateLimitPerMinute}
                     onChange={(e) => setRateLimitPerMinute(Number(e.target.value))}
-                    className="h-9 w-full rounded-lg border border-white/[0.1] bg-[#0C0C0F] px-3 font-mono text-xs tabular-nums text-[#F4F4F5]"
+                    className="h-9 w-full rounded-lg border border-[#EAE6DD]/[0.1] bg-[#0C0C0F] px-3 font-mono text-xs tabular-nums text-[#EAE6DD]"
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-[#A1A1AA]">
-                    <Lock className="h-3.5 w-3.5 text-[#71717A]" />
+                  <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-[#9E9A92]">
+                    <Lock className="h-3.5 w-3.5 text-[#75716A]" />
                     <span>
                       {locale === 'ar'
                         ? 'النطاقات المسموح بالاتصال بها (اختياري)'
@@ -323,25 +323,25 @@ export function PermissionsModal({
                     value={hostsText}
                     onChange={(e) => setHostsText(e.target.value)}
                     placeholder="api.example.com, hooks.slack.com"
-                    className="h-9 w-full rounded-lg border border-white/[0.1] bg-[#0C0C0F] px-3 font-mono text-xs text-[#F4F4F5] placeholder:text-[#52525B]"
+                    className="h-9 w-full rounded-lg border border-[#EAE6DD]/[0.1] bg-[#0C0C0F] px-3 font-mono text-xs text-[#EAE6DD] placeholder:text-[#595650]"
                   />
                 </div>
               </div>
             </div>
 
             {/* Footer */}
-            <div className="flex shrink-0 items-center justify-end gap-2.5 border-t border-white/[0.08] px-6 py-4">
+            <div className="flex shrink-0 items-center justify-end gap-2.5 border-t border-[#EAE6DD]/[0.08] px-6 py-4">
               <button
                 type="button"
                 onClick={onClose}
-                className="h-9 rounded-lg border border-white/[0.1] px-4 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5]"
+                className="h-9 rounded-lg border border-[#EAE6DD]/[0.1] px-4 text-xs font-medium text-[#9E9A92] hover:text-[#EAE6DD]"
               >
                 {locale === 'ar' ? 'إلغاء' : 'Cancel'}
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="h-9 rounded-lg bg-[#F4F4F5] px-4 text-xs font-semibold text-[#09090B] hover:bg-white disabled:opacity-50"
+                className="h-9 rounded-lg bg-[#EAE6DD] px-4 text-xs font-semibold text-[#09090B] hover:bg-white disabled:opacity-50"
               >
                 {submitting
                   ? locale === 'ar' ? 'جاري الحفظ...' : 'Saving...'

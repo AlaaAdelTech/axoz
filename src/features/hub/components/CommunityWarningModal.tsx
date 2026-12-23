@@ -57,47 +57,47 @@ export function CommunityWarningModal({
             exit={{ opacity: 0, scale: 0.97, y: 6 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
             dir={locale === 'ar' ? 'rtl' : 'ltr'}
-            className="relative z-10 w-full max-w-md rounded-2xl border border-[#F59E0B]/28 bg-[#111114] p-6 shadow-2xl"
+            className="relative z-10 w-full max-w-md rounded-2xl border border-[#C98F3A]/28 bg-[#141416] p-6 shadow-2xl"
           >
             <button
               type="button"
               onClick={onClose}
               aria-label={locale === 'ar' ? 'إغلاق' : 'Close'}
-              className="absolute end-4 top-4 inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#71717A] hover:bg-white/[0.05] hover:text-[#F4F4F5]"
+              className="absolute end-4 top-4 inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#75716A] hover:bg-[#EAE6DD]/[0.05] hover:text-[#EAE6DD]"
             >
               <X className="h-4 w-4" />
             </button>
 
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#F97316]/30 bg-[#F97316]/12">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#C84B31]/30 bg-[#C84B31]/12">
               <OpenClawMark className="h-5 w-5" />
             </div>
 
-            <h3 id="community-warn-title" className="mt-4 text-lg font-bold text-[#F4F4F5]">
+            <h3 id="community-warn-title" className="mt-4 text-lg font-bold text-[#EAE6DD]">
               {locale === 'ar' ? 'استيراد تكامل من مجتمع OpenClaw' : 'Import from OpenClaw ClawHub'}
             </h3>
-            <p className="mt-1.5 text-xs text-[#71717A]">
-              <span className="font-medium text-[#F4F4F5]">{item.displayName}</span>
+            <p className="mt-1.5 text-xs text-[#75716A]">
+              <span className="font-medium text-[#EAE6DD]">{item.displayName}</span>
               <span className="mx-1.5">·</span>
               <span dir="ltr">@{item.ownerHandle}</span>
               <span className="mx-1.5">·</span>
               <span dir="ltr" className="font-mono">v{item.version}</span>
             </p>
 
-            <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-[#F59E0B]/22 bg-[#F59E0B]/[0.06] p-3.5 text-xs leading-relaxed text-[#FDE68A]">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#F59E0B]" />
+            <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-[#C98F3A]/22 bg-[#C98F3A]/[0.06] p-3.5 text-xs leading-relaxed text-[#E5C585]">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#C98F3A]" />
               <span>
                 {locale === 'ar'
-                  ? 'هذا التكامل قادم من سجل OpenClaw ClawHub العام وليس مُراجعاً من فريق Axoz. يُثبّت افتراضيًا في الوضع المعزول (Sandbox) وتتحمل كامل مسؤولية مراجعة صلاحياته.'
-                  : 'This integration comes from the public OpenClaw ClawHub registry and is not audited by Axoz. It starts in sandbox mode, and you assume full responsibility for reviewing its permissions.'}
+                  ? 'هذه الأداة قادمة من ClawHub وليست موثّقة من Axoz. تُفعّل افتراضياً في الوضع المعزول (Sandbox) وتتحمل كامل مسؤولية مراجعة صلاحياتها.'
+                  : 'This tool comes from ClawHub and is not verified by Axoz. It starts in sandbox mode under your responsibility.'}
               </span>
             </div>
 
-            <label className="mt-4 flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-[#D4D4D8]">
+            <label className="mt-4 flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-[#C5C0B6]">
               <input
                 type="checkbox"
                 checked={acknowledged}
                 onChange={(e) => setAcknowledged(e.target.checked)}
-                className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[#F97316]"
+                className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[#C84B31]"
               />
               <span>
                 {locale === 'ar'
@@ -110,7 +110,7 @@ export function CommunityWarningModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="h-9 rounded-lg border border-white/[0.12] px-4 text-xs font-medium text-[#A1A1AA] transition-colors hover:text-[#F4F4F5]"
+                className="h-9 rounded-lg border border-[#EAE6DD]/[0.12] px-4 text-xs font-medium text-[#9E9A92] transition-colors hover:text-[#EAE6DD]"
               >
                 {locale === 'ar' ? 'إلغاء' : 'Cancel'}
               </button>
@@ -118,7 +118,7 @@ export function CommunityWarningModal({
                 type="button"
                 disabled={!acknowledged || submitting}
                 onClick={() => onConfirm(item)}
-                className="h-9 rounded-lg bg-[#F97316] px-4 text-xs font-semibold text-[#09090B] transition-colors hover:bg-[#FB923C] disabled:cursor-not-allowed disabled:opacity-40"
+                className="h-9 rounded-lg bg-[#C84B31] px-4 text-xs font-semibold text-[#09090B] transition-colors hover:bg-[#DC5B40] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {submitting
                   ? locale === 'ar' ? 'جاري الاستيراد...' : 'Importing...'
