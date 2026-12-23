@@ -25,7 +25,6 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import type { Locale } from '../types';
-import { AxozLogoAnimated } from './BrandMarks';
 
 const DOC_MCP_URL = 'https://docs.axoz.local/mcp/v1';
 
@@ -88,7 +87,11 @@ interface DocPage {
 
 const GROUP_META: Record<
   DocGroupId,
-  { label: { en: string; ar: string }; desc: { en: string; ar: string }; icon: React.ComponentType<{ className?: string }> }
+  {
+    label: { en: string; ar: string };
+    desc: { en: string; ar: string };
+    icon: React.ComponentType<{ className?: string }>;
+  }
 > = {
   'getting-started': {
     label: { en: 'Getting Started', ar: 'البداية السريعة' },
@@ -171,8 +174,8 @@ const DOC_PAGES: DocPage[] = [
           tone: 'info',
           title: { en: 'Read-only Docs MCP endpoint', ar: 'خادم MCP للقراءة فقط' },
           text: {
-            en: 'Connect your personal agent using the Docs MCP URL in the side panel to query every page, schema, and policy automatically.',
-            ar: 'اربط وكيلك الشخصي برابط Docs MCP من اللوحة الجانبية لقراءة جميع الصفحات والسياسات تلقائياً.',
+            en: 'Copy the Docs MCP URL from the sources rail so your personal agent can query every page, schema, and policy automatically.',
+            ar: 'انسخ رابط Docs MCP من قائمة المصادر الجانبية ليقرأ وكيلك الشخصي جميع الصفحات والسياسات تلقائياً.',
           },
         },
       },
@@ -458,8 +461,8 @@ const DOC_PAGES: DocPage[] = [
   {
     id: 'api-reference',
     group: 'reference',
-    title: { en: 'REST API Reference', ar: 'مرجع REST API' },
-    shortTitle: { en: 'API Reference', ar: 'مرجع API' },
+    title: { en: 'REST API Endpoints', ar: 'نقاط النهاية (REST API)' },
+    shortTitle: { en: 'Endpoints', ar: 'نقاط النهاية' },
     readMinutes: 3,
     summary: {
       en: 'Interactive catalog, installation, governance, and export endpoints exposed by Axoz Hub.',
@@ -518,6 +521,47 @@ const DOC_PAGES: DocPage[] = [
       },
     ],
   },
+  {
+    id: 'manifest-schema',
+    group: 'reference',
+    title: { en: 'Manifest Schema', ar: 'مخطط ملف التعريف (Manifest)' },
+    shortTitle: { en: 'Manifest Schema', ar: 'مخطط Manifest' },
+    readMinutes: 2,
+    summary: {
+      en: 'Standard JSON manifest format accepted when importing external skills, plugins, or MCP connectors.',
+      ar: 'الصيغة القياسية لملف التعريف JSON المقبولة عند استيراد المهارات أو الإضافات أو أدوات الربط.',
+    },
+    blocks: [
+      {
+        id: 'manifest-fields',
+        heading: { en: 'Required Fields', ar: 'الحقول الأساسية' },
+        body: {
+          en: 'Include these fields to register an external tool cleanly with explicit permission boundaries.',
+          ar: 'تأكد من تضمين الحقول التالية لضمان استيراد الأداة بوضوح مع تحديد صلاحياتها.',
+        },
+        codeTabs: [
+          {
+            id: 'manifest',
+            label: 'manifest.json',
+            code: JSON.stringify(
+              {
+                slug: 'my-connector',
+                displayName: 'My Connector',
+                kind: 'mcp-server',
+                version: '1.0.0',
+                transport: 'http',
+                url: 'https://mcp.example.com/v1',
+                scopes: ['mcp:invoke'],
+                accessMode: 'sandbox',
+              },
+              null,
+              2
+            ),
+          },
+        ],
+      },
+    ],
+  },
 ];
 
 const METHOD_BADGE: Record<EndpointSpec['method'], string> = {
@@ -528,7 +572,6 @@ const METHOD_BADGE: Record<EndpointSpec['method'], string> = {
 
 export function DocsView({ locale }: { locale: Locale }) {
   const isRtl = locale === 'ar';
-  // 'overview' opens the structured multi-section landing page; any page id opens that article
   const [activeId, setActiveId] = useState<'overview' | string>('overview');
   const [openGroups, setOpenGroups] = useState<Record<DocGroupId, boolean>>({
     'getting-started': true,
@@ -615,75 +658,42 @@ export function DocsView({ locale }: { locale: Locale }) {
   const nextPage = activeIndex >= 0 && activeIndex < DOC_PAGES.length - 1 ? DOC_PAGES[activeIndex + 1] : null;
 
   return (
-    <section className="space-y-5">
-      {/* Compact Header — Strictly titled "Docs" only */}
-      <div className="relative overflow-hidden rounded-2xl border border-[#EAE6DD]/[0.085] bg-[#101012] px-5 py-4 sm:px-6">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#EAE6DD]/[0.18] to-transparent"
-        />
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => navigateTo('overview')}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#EAE6DD]/[0.12] bg-[#19191C] text-[#EAE6DD] transition-colors hover:border-[#EAE6DD]/[0.26]"
-              title="Docs"
-            >
-              <BookOpen className="h-4.5 w-4.5" />
-            </button>
-            <h1 className="text-lg font-bold tracking-[-0.02em] text-[#EAE6DD]">Docs</h1>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => copy('top-mcp-url', DOC_MCP_URL)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#EAE6DD] px-3 text-xs font-semibold text-[#0D0D0E] transition-colors hover:bg-[#F5F2EC]"
-            >
-              {copiedKey === 'top-mcp-url' ? <Check className="h-3.5 w-3.5" /> : <Server className="h-3.5 w-3.5" />}
-              <span>
-                {copiedKey === 'top-mcp-url'
-                  ? isRtl ? 'تم النسخ' : 'Copied'
-                  : isRtl ? 'نسخ رابط MCP' : 'Copy MCP URL'}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => copy('top-mcp-json', mcpSnippet)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAE6DD]/[0.12] bg-[#19191C] px-3 text-xs font-medium text-[#D4CFC4] transition-colors hover:border-[#EAE6DD]/[0.26]"
-            >
-              {copiedKey === 'top-mcp-json' ? (
-                <Check className="h-3.5 w-3.5 text-[#5C9E82]" />
-              ) : (
-                <Code2 className="h-3.5 w-3.5 text-[#9E9A92]" />
-              )}
-              <span dir="ltr">mcp.json</span>
-            </button>
-          </div>
+    <div className="flex h-full min-h-0 flex-col lg:flex-row">
+      {/* ── SOURCES SIDEBAR RAIL ("المصادر") — Clean Edge Rail, Zero Duplicate Controls ── */}
+      <aside className="flex w-full shrink-0 flex-col border-b border-[#EAE6DD]/[0.08] bg-[#101012] lg:h-full lg:w-[272px] lg:border-b-0 lg:border-e">
+        {/* Rail Header: Docs */}
+        <div className="flex items-center justify-between px-4 pt-5 pb-3">
+          <button
+            type="button"
+            onClick={() => navigateTo('overview')}
+            className="flex items-center gap-2.5 text-start"
+          >
+            <BookOpen className="h-4.5 w-4.5 text-[#EAE6DD]" />
+            <span className="text-[15px] font-bold tracking-[-0.02em] text-[#EAE6DD]">Docs</span>
+          </button>
+          <span className="font-mono text-[10px] text-[#6F6C66]">v1</span>
         </div>
-      </div>
 
-      {/* 3-Column Documentation Portal */}
-      <div className="grid gap-5 lg:grid-cols-[248px_minmax(0,1fr)] xl:grid-cols-[248px_minmax(0,1fr)_264px]">
-        {/* Column 1: Collapsible Multi-Section Navigation Tree */}
-        <aside className="h-fit rounded-2xl border border-[#EAE6DD]/[0.085] bg-[#101012] p-3.5 lg:sticky lg:top-4">
-          <div className="relative mb-3.5">
+        {/* Search Input */}
+        <div className="px-4 pb-3">
+          <div className="relative">
             <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#75716A]" />
             <input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={isRtl ? 'ابحث في الصفحات...' : 'Search pages...'}
-              className="h-8 w-full rounded-lg border border-[#EAE6DD]/[0.09] bg-[#161619] ps-8 pe-2.5 text-xs text-[#EAE6DD] placeholder:text-[#75716A] focus:border-[#EAE6DD]/[0.28] focus:outline-none"
+              className="h-8.5 w-full rounded-lg border border-[#EAE6DD]/[0.09] bg-[#161619] ps-8 pe-2.5 text-xs text-[#EAE6DD] placeholder:text-[#75716A] focus:border-[#EAE6DD]/[0.28] focus:outline-none"
             />
           </div>
+        </div>
 
-          {/* Overview Link */}
+        {/* Scrollable Sources Tree */}
+        <div className="axoz-hub-scroll max-h-[340px] flex-1 overflow-y-auto px-3 pb-4 lg:max-h-none">
           <button
             type="button"
             onClick={() => navigateTo('overview')}
-            className={`relative mb-3 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-start text-xs font-medium transition-colors ${
+            className={`mb-3 flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-start text-xs font-medium transition-colors ${
               activeId === 'overview'
                 ? 'bg-[#EAE6DD]/[0.09] text-[#EAE6DD]'
                 : 'text-[#9E9A92] hover:bg-[#EAE6DD]/[0.04] hover:text-[#EAE6DD]'
@@ -693,8 +703,7 @@ export function DocsView({ locale }: { locale: Locale }) {
             <span>{isRtl ? 'الصفحة الرئيسية' : 'Overview'}</span>
           </button>
 
-          {/* Expandable / Collapsible Sections */}
-          <nav className="space-y-2 border-t border-[#EAE6DD]/[0.06] pt-3">
+          <nav className="space-y-1.5 border-t border-[#EAE6DD]/[0.06] pt-3">
             {GROUP_ORDER.map((groupId) => {
               const items = filteredPages.filter((p) => p.group === groupId);
               if (items.length === 0) return null;
@@ -706,9 +715,9 @@ export function DocsView({ locale }: { locale: Locale }) {
                   <button
                     type="button"
                     onClick={() => toggleGroup(groupId)}
-                    className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-start text-[11.5px] font-semibold text-[#D4CFC4] transition-colors hover:bg-[#EAE6DD]/[0.04]"
+                    className="flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-start text-[12px] font-semibold text-[#D4CFC4] transition-colors hover:bg-[#EAE6DD]/[0.04]"
                   >
-                    <span className="flex items-center gap-2 truncate">
+                    <span className="flex min-w-0 items-center gap-2">
                       <GroupIcon className="h-3.5 w-3.5 shrink-0 text-[#9E9A92]" />
                       <span className="truncate">{GROUP_META[groupId].label[locale]}</span>
                     </span>
@@ -725,10 +734,10 @@ export function DocsView({ locale }: { locale: Locale }) {
                         initial={{ opacity: 0, height: 0 }}
                         animate={{ opacity: 1, height: 'auto' }}
                         exit={{ opacity: 0, height: 0 }}
-                        transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                        transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
                         className="overflow-hidden"
                       >
-                        <div className="ms-3.5 space-y-0.5 border-s border-[#EAE6DD]/[0.08] ps-2.5 py-1">
+                        <div className="ms-4 space-y-0.5 border-s border-[#EAE6DD]/[0.08] ps-2.5 py-1">
                           {items.map((page) => {
                             const active = activePage?.id === page.id;
                             return (
@@ -736,7 +745,7 @@ export function DocsView({ locale }: { locale: Locale }) {
                                 key={page.id}
                                 type="button"
                                 onClick={() => navigateTo(page.id)}
-                                className={`relative flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-start text-xs transition-colors ${
+                                className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-start text-xs transition-colors ${
                                   active
                                     ? 'bg-[#EAE6DD]/[0.09] font-medium text-[#EAE6DD]'
                                     : 'text-[#9E9A92] hover:bg-[#EAE6DD]/[0.04] hover:text-[#EAE6DD]'
@@ -761,10 +770,75 @@ export function DocsView({ locale }: { locale: Locale }) {
               );
             })}
           </nav>
-        </aside>
+        </div>
 
-        {/* Column 2: Main Multi-Page Content Area */}
-        <main className="min-w-0 rounded-2xl border border-[#EAE6DD]/[0.085] bg-[#101012] p-6 sm:p-8">
+        {/* Single Clean Docs MCP Utility Dock (zero duplicates anywhere else!) */}
+        <div className="shrink-0 space-y-2 border-t border-[#EAE6DD]/[0.08] p-3.5">
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="flex items-center gap-1.5 font-medium text-[#D4CFC4]">
+              <Server className="h-3.5 w-3.5 text-[#C84B31]" />
+              <span>Docs MCP</span>
+            </span>
+            <Lock className="h-3 w-3 text-[#5C9E82]" />
+          </div>
+
+          <code
+            dir="ltr"
+            className="block truncate rounded-md border border-[#EAE6DD]/[0.08] bg-[#0B0B0C] px-2.5 py-1.5 font-mono text-[10.5px] text-[#9E9A92]"
+          >
+            {DOC_MCP_URL}
+          </code>
+
+          <button
+            type="button"
+            onClick={() => copy('mcp-url', DOC_MCP_URL)}
+            className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-[#EAE6DD] text-[11.5px] font-semibold text-[#0D0D0E] transition-colors hover:bg-[#F5F2EC]"
+          >
+            {copiedKey === 'mcp-url' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+            <span>
+              {copiedKey === 'mcp-url'
+                ? isRtl ? 'تم نسخ الرابط' : 'URL copied'
+                : isRtl ? 'نسخ رابط MCP' : 'Copy MCP URL'}
+            </span>
+          </button>
+
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => copy('agent-prompt', agentPrompt)}
+              className="inline-flex h-7.5 items-center justify-center gap-1 rounded-md border border-[#EAE6DD]/[0.1] bg-[#161619] px-2 text-[10.5px] font-medium text-[#C5C0B6] transition-colors hover:border-[#EAE6DD]/[0.24] hover:text-[#EAE6DD]"
+            >
+              {copiedKey === 'agent-prompt' ? (
+                <Check className="h-3 w-3 text-[#5C9E82]" />
+              ) : (
+                <Terminal className="h-3 w-3 text-[#9E9A92]" />
+              )}
+              <span className="truncate">
+                {copiedKey === 'agent-prompt'
+                  ? isRtl ? 'تم النسخ' : 'Copied'
+                  : isRtl ? 'أمر الوكيل' : 'Agent prompt'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => copy('mcp-json', mcpSnippet)}
+              className="inline-flex h-7.5 items-center justify-center gap-1 rounded-md border border-[#EAE6DD]/[0.1] bg-[#161619] px-2 text-[10.5px] font-medium text-[#C5C0B6] transition-colors hover:border-[#EAE6DD]/[0.24] hover:text-[#EAE6DD]"
+            >
+              {copiedKey === 'mcp-json' ? (
+                <Check className="h-3 w-3 text-[#5C9E82]" />
+              ) : (
+                <Code2 className="h-3 w-3 text-[#9E9A92]" />
+              )}
+              <span dir="ltr">mcp.json</span>
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      {/* ── OPEN, FULL-WIDTH DOCUMENTATION STAGE ────────────────────────────────── */}
+      <div className="axoz-hub-scroll min-w-0 flex-1 overflow-y-auto bg-[#0D0D0E]">
+        <div className="mx-auto max-w-4xl px-5 py-7 sm:px-9 sm:py-10">
           <AnimatePresence mode="wait">
             {!activePage ? (
               /* ── OVERVIEW / DIRECTORY LANDING PAGE ───────────────────── */
@@ -777,21 +851,15 @@ export function DocsView({ locale }: { locale: Locale }) {
                 className="space-y-8"
               >
                 <div className="border-b border-[#EAE6DD]/[0.08] pb-6">
-                  <div className="inline-flex items-center gap-2 text-[11px] font-medium text-[#9E9A92]">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#C84B31]" />
-                    <span>{isRtl ? 'تصفح الأقسام والصفحات' : 'Browse sections & pages'}</span>
-                  </div>
-                  <h2 className="mt-2.5 text-2xl font-bold tracking-[-0.02em] text-[#EAE6DD] sm:text-[28px]">
-                    {isRtl ? 'أدلة التكامل والمرجع' : 'Guides & Reference'}
-                  </h2>
-                  <p className="mt-2 max-w-2xl text-[13.5px] leading-relaxed text-[#9E9A92]">
+                  <h1 className="text-3xl font-bold tracking-[-0.025em] text-[#EAE6DD]">Docs</h1>
+                  <p className="mt-2.5 max-w-2xl text-[14px] leading-relaxed text-[#9E9A92]">
                     {isRtl
-                      ? 'اختر قسماً أو افتح صفحة محددة للاطلاع على بنية أدوات الربط (MCP)، وصيغ الإعداد، وسياسات العزل، ونقاط النهاية التفاعلية.'
-                      : 'Open any section or page below for MCP schemas, configuration examples, sandbox policies, and interactive API endpoints.'}
+                      ? 'اختر قسماً أو افتح صفحة من قائمة المصادر للاطلاع على بنية أدوات الربط (MCP)، وصيغ الإعداد، وسياسات العزل، ونقاط النهاية التفاعلية.'
+                      : 'Open any section or page from the sources sidebar for MCP schemas, configuration examples, sandbox policies, and interactive API endpoints.'}
                   </p>
                 </div>
 
-                {/* Section Directory Cards */}
+                {/* Clean 2x2 Section Directory Grid */}
                 <div className="grid gap-4 sm:grid-cols-2">
                   {GROUP_ORDER.map((groupId) => {
                     const meta = GROUP_META[groupId];
@@ -811,9 +879,9 @@ export function DocsView({ locale }: { locale: Locale }) {
                               {pages.length} {isRtl ? 'صفحات' : pages.length === 1 ? 'page' : 'pages'}
                             </span>
                           </div>
-                          <h3 className="mt-4 text-[15px] font-semibold text-[#EAE6DD]">
+                          <h2 className="mt-4 text-[15px] font-semibold text-[#EAE6DD]">
                             {meta.label[locale]}
-                          </h3>
+                          </h2>
                           <p className="mt-1 text-xs leading-relaxed text-[#9E9A92]">
                             {meta.desc[locale]}
                           </p>
@@ -841,7 +909,7 @@ export function DocsView({ locale }: { locale: Locale }) {
                   })}
                 </div>
 
-                {/* Quick Jump Cards */}
+                {/* Quick Jump Links */}
                 <div className="grid gap-3 border-t border-[#EAE6DD]/[0.08] pt-6 sm:grid-cols-3">
                   <button
                     type="button"
@@ -894,10 +962,10 @@ export function DocsView({ locale }: { locale: Locale }) {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                className="space-y-8"
+                className="space-y-9"
               >
-                {/* Breadcrumbs + Header */}
-                <div className="border-b border-[#EAE6DD]/[0.08] pb-5">
+                {/* Breadcrumb + Header + Compact Inline Jump Links */}
+                <div className="border-b border-[#EAE6DD]/[0.08] pb-6">
                   <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
                     <button
                       type="button"
@@ -912,14 +980,14 @@ export function DocsView({ locale }: { locale: Locale }) {
                     <span className="font-medium text-[#EAE6DD]">{activePage.shortTitle[locale]}</span>
                   </div>
 
-                  <h2 className="mt-3 text-2xl font-bold tracking-[-0.02em] text-[#EAE6DD] sm:text-[28px]">
+                  <h1 className="mt-3.5 text-3xl font-bold tracking-[-0.025em] text-[#EAE6DD]">
                     {activePage.title[locale]}
-                  </h2>
-                  <p className="mt-2.5 text-[14px] leading-relaxed text-[#B0ABA2]">
+                  </h1>
+                  <p className="mt-3 max-w-2xl text-[14.5px] leading-[1.75] text-[#B0ABA2]">
                     {activePage.summary[locale]}
                   </p>
 
-                  <div className="mt-4 flex flex-wrap items-center gap-4 text-[11px] text-[#75716A]">
+                  <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-[11.5px] text-[#75716A]">
                     <span className="inline-flex items-center gap-1.5">
                       <Clock className="h-3.5 w-3.5" />
                       {isRtl
@@ -930,46 +998,60 @@ export function DocsView({ locale }: { locale: Locale }) {
                       <FileCode2 className="h-3.5 w-3.5" />
                       <span dir="ltr">Spec v1</span>
                     </span>
+                    {activePage.blocks.length > 1 && (
+                      <div className="flex flex-wrap items-center gap-2 border-s border-[#EAE6DD]/[0.1] ps-4">
+                        <span className="text-[#6F6C66]">{isRtl ? 'في هذه الصفحة:' : 'Jump to:'}</span>
+                        {activePage.blocks.map((b) => (
+                          <a
+                            key={b.id}
+                            href={`#doc-${b.id}`}
+                            className="text-[#9E9A92] underline-offset-4 transition-colors hover:text-[#EAE6DD] hover:underline"
+                          >
+                            {b.heading[locale]}
+                          </a>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
 
-                {/* Rich Page Content Blocks */}
+                {/* Rich Structured Content Blocks */}
                 {activePage.blocks.map((block) => {
                   const tabIdx = selectedTab[block.id] || 0;
                   const activeCode = block.codeTabs?.[tabIdx];
                   return (
-                    <section key={block.id} id={`doc-${block.id}`} className="scroll-mt-6 space-y-4">
-                      <h3 className="text-lg font-semibold text-[#EAE6DD]">
+                    <section key={block.id} id={`doc-${block.id}`} className="scroll-mt-8 space-y-4">
+                      <h2 className="text-xl font-semibold text-[#EAE6DD]">
                         {block.heading[locale]}
-                      </h3>
-                      <p className="text-[13.5px] leading-[1.75] text-[#B8B4AC]">
+                      </h2>
+                      <p className="max-w-3xl text-[14px] leading-[1.78] text-[#B8B4AC]">
                         {block.body[locale]}
                       </p>
 
                       {/* Architecture Flow Diagram */}
                       {block.diagram && (
-                        <div className="grid gap-2.5 pt-1 sm:grid-cols-4">
+                        <div className="grid gap-3 pt-1 sm:grid-cols-2 xl:grid-cols-4">
                           {block.diagram.map((node, nIdx) => (
                             <div
                               key={node.step}
-                              className="relative rounded-xl border border-[#EAE6DD]/[0.09] bg-[#141416] p-3.5"
+                              className="rounded-xl border border-[#EAE6DD]/[0.09] bg-[#141416] p-4"
                             >
                               <div className="flex items-center justify-between">
-                                <span dir="ltr" className="font-mono text-[10.5px] font-semibold text-[#C84B31]">
+                                <span dir="ltr" className="font-mono text-[11px] font-semibold text-[#C84B31]">
                                   {node.step}
                                 </span>
                                 {nIdx < block.diagram!.length - 1 && (
                                   <ArrowRight
-                                    className={`hidden h-3 w-3 text-[#595650] sm:block ${
+                                    className={`hidden h-3.5 w-3.5 text-[#595650] xl:block ${
                                       isRtl ? 'rotate-180' : ''
                                     }`}
                                   />
                                 )}
                               </div>
-                              <div className="mt-2 text-xs font-semibold text-[#EAE6DD]">
+                              <div className="mt-2.5 text-[13px] font-semibold text-[#EAE6DD]">
                                 {node.label[locale]}
                               </div>
-                              <div className="mt-0.5 text-[11px] text-[#75716A]">
+                              <div className="mt-0.5 text-[11.5px] text-[#75716A]">
                                 {node.sub[locale]}
                               </div>
                             </div>
@@ -977,22 +1059,22 @@ export function DocsView({ locale }: { locale: Locale }) {
                         </div>
                       )}
 
-                      {/* Structured Parameter Table */}
+                      {/* Parameter Table */}
                       {block.table && (
                         <div className="overflow-x-auto rounded-xl border border-[#EAE6DD]/[0.09] bg-[#141416]">
-                          <table className="w-full min-w-[520px] border-collapse text-start text-xs">
+                          <table className="w-full min-w-[540px] border-collapse text-start text-xs">
                             <thead>
                               <tr className="border-b border-[#EAE6DD]/[0.08] text-[#75716A]">
-                                <th className="px-4 py-2.5 text-start font-medium">
+                                <th className="px-4 py-3 text-start font-medium">
                                   {isRtl ? 'المعامل' : 'Field'}
                                 </th>
-                                <th className="px-4 py-2.5 text-start font-medium">
+                                <th className="px-4 py-3 text-start font-medium">
                                   {isRtl ? 'النوع' : 'Type'}
                                 </th>
-                                <th className="px-4 py-2.5 text-start font-medium">
+                                <th className="px-4 py-3 text-start font-medium">
                                   {isRtl ? 'الافتراضي' : 'Default'}
                                 </th>
-                                <th className="px-4 py-2.5 text-start font-medium">
+                                <th className="px-4 py-3 text-start font-medium">
                                   {isRtl ? 'الوصف' : 'Description'}
                                 </th>
                               </tr>
@@ -1097,7 +1179,7 @@ export function DocsView({ locale }: { locale: Locale }) {
                           className={`flex items-start gap-3 rounded-xl border p-4 text-xs leading-relaxed ${
                             block.callout.tone === 'security'
                               ? 'border-[#C98F3A]/28 bg-[#C98F3A]/[0.06] text-[#E5C585]'
-                              : 'border-[#EAE6DD]/[0.12] bg-[#EAE6DD]/[0.04] text-[#D4CFC4]'
+                              : 'border-[#EAE6DD]/[0.1] bg-[#141416] text-[#D4CFC4]'
                           }`}
                         >
                           {block.callout.tone === 'security' ? (
@@ -1117,7 +1199,7 @@ export function DocsView({ locale }: { locale: Locale }) {
                           {block.steps.map((st, sIdx) => (
                             <li
                               key={sIdx}
-                              className="flex items-start gap-3.5 rounded-xl border border-[#EAE6DD]/[0.075] bg-[#141416] p-4"
+                              className="flex items-start gap-3.5 rounded-xl border border-[#EAE6DD]/[0.08] bg-[#141416] p-4"
                             >
                               <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#EAE6DD]/[0.14] bg-[#1C1C1F] font-mono text-xs font-bold text-[#EAE6DD]">
                                 {sIdx + 1}
@@ -1211,7 +1293,7 @@ export function DocsView({ locale }: { locale: Locale }) {
                 )}
 
                 {/* Feedback + Prev / Next Cards */}
-                <div className="space-y-4 border-t border-[#EAE6DD]/[0.08] pt-5">
+                <div className="space-y-4 border-t border-[#EAE6DD]/[0.08] pt-6">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <span className="text-xs text-[#75716A]">
                       {isRtl ? 'هل كانت هذه الصفحة مفيدة؟' : 'Was this page helpful?'}
@@ -1249,7 +1331,7 @@ export function DocsView({ locale }: { locale: Locale }) {
                       <button
                         type="button"
                         onClick={() => navigateTo(prevPage.id)}
-                        className="flex flex-col items-start rounded-xl border border-[#EAE6DD]/[0.08] bg-[#141416] p-3.5 text-start transition-colors hover:border-[#EAE6DD]/[0.22]"
+                        className="flex flex-col items-start rounded-xl border border-[#EAE6DD]/[0.08] bg-[#141416] p-4 text-start transition-colors hover:border-[#EAE6DD]/[0.22]"
                       >
                         <span className="inline-flex items-center gap-1 text-[10.5px] text-[#75716A]">
                           <ArrowLeft className={`h-3 w-3 ${isRtl ? 'rotate-180' : ''}`} />
@@ -1263,7 +1345,7 @@ export function DocsView({ locale }: { locale: Locale }) {
                       <button
                         type="button"
                         onClick={() => navigateTo('overview')}
-                        className="flex flex-col items-start rounded-xl border border-[#EAE6DD]/[0.08] bg-[#141416] p-3.5 text-start transition-colors hover:border-[#EAE6DD]/[0.22]"
+                        className="flex flex-col items-start rounded-xl border border-[#EAE6DD]/[0.08] bg-[#141416] p-4 text-start transition-colors hover:border-[#EAE6DD]/[0.22]"
                       >
                         <span className="inline-flex items-center gap-1 text-[10.5px] text-[#75716A]">
                           <ArrowLeft className={`h-3 w-3 ${isRtl ? 'rotate-180' : ''}`} />
@@ -1279,7 +1361,7 @@ export function DocsView({ locale }: { locale: Locale }) {
                       <button
                         type="button"
                         onClick={() => navigateTo(nextPage.id)}
-                        className="flex flex-col items-end rounded-xl border border-[#EAE6DD]/[0.08] bg-[#141416] p-3.5 text-end transition-colors hover:border-[#EAE6DD]/[0.22]"
+                        className="flex flex-col items-end rounded-xl border border-[#EAE6DD]/[0.08] bg-[#141416] p-4 text-end transition-colors hover:border-[#EAE6DD]/[0.22]"
                       >
                         <span className="inline-flex items-center gap-1 text-[10.5px] text-[#75716A]">
                           {isRtl ? 'التالي' : 'Next'}
@@ -1295,107 +1377,8 @@ export function DocsView({ locale }: { locale: Locale }) {
               </motion.article>
             )}
           </AnimatePresence>
-        </main>
-
-        {/* Column 3: Docs MCP Widget (no star icon!) + On-This-Page TOC */}
-        <aside className="hidden h-fit space-y-4 xl:sticky xl:top-4 xl:block">
-          <div className="rounded-2xl border border-[#EAE6DD]/[0.1] bg-[#141416] p-4 shadow-[inset_0_1px_0_rgba(234,230,221,0.045)]">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <AxozLogoAnimated size={18} />
-                <span className="text-xs font-bold text-[#EAE6DD]">
-                  {isRtl ? 'خادم Docs MCP' : 'Docs MCP Server'}
-                </span>
-              </div>
-              <Lock className="h-3.5 w-3.5 text-[#5C9E82]" />
-            </div>
-            <p className="mt-2 text-[11px] leading-relaxed text-[#9E9A92]">
-              {isRtl
-                ? 'امنح هذا الرابط لوكيلك الشخصي لتصفح التوثيق كاملاً تلقائياً.'
-                : 'Share this read-only endpoint so your agent can read every page directly.'}
-            </p>
-            <code
-              dir="ltr"
-              className="mt-2.5 block truncate rounded-lg border border-[#EAE6DD]/[0.09] bg-[#0D0D0E] px-2.5 py-2 font-mono text-[10.5px] text-[#D4CFC4]"
-            >
-              {DOC_MCP_URL}
-            </code>
-            <div className="mt-2.5 space-y-1.5">
-              <button
-                type="button"
-                onClick={() => copy('side-mcp-url', DOC_MCP_URL)}
-                className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-[#EAE6DD] text-[11.5px] font-semibold text-[#0D0D0E] transition-colors hover:bg-[#F5F2EC]"
-              >
-                {copiedKey === 'side-mcp-url' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                <span>
-                  {copiedKey === 'side-mcp-url'
-                    ? isRtl ? 'تم النسخ' : 'Copied'
-                    : isRtl ? 'نسخ رابط MCP' : 'Copy MCP URL'}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => copy('side-agent-prompt', agentPrompt)}
-                className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-[#EAE6DD]/[0.12] bg-[#19191C] text-[11px] font-medium text-[#D4CFC4] transition-colors hover:border-[#EAE6DD]/[0.26]"
-              >
-                {copiedKey === 'side-agent-prompt' ? (
-                  <Check className="h-3.5 w-3.5 text-[#5C9E82]" />
-                ) : (
-                  <Terminal className="h-3.5 w-3.5 text-[#9E9A92]" />
-                )}
-                <span>
-                  {copiedKey === 'side-agent-prompt'
-                    ? isRtl ? 'تم نسخ التوجيه' : 'Prompt copied'
-                    : isRtl ? 'نسخ أمر للوكيل الشخصي' : 'Copy agent prompt'}
-                </span>
-              </button>
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-[#EAE6DD]/[0.085] bg-[#101012] p-4">
-            <div className="mb-2.5 text-[11px] font-semibold text-[#9E9A92]">
-              {activePage
-                ? isRtl ? 'في هذه الصفحة' : 'On this page'
-                : isRtl ? 'أقسام التوثيق' : 'Sections'}
-            </div>
-            {activePage ? (
-              <ul className="space-y-1.5 border-s border-[#EAE6DD]/[0.09] ps-3">
-                {activePage.blocks.map((block) => (
-                  <li key={block.id}>
-                    <a
-                      href={`#doc-${block.id}`}
-                      className="block text-[11.5px] text-[#75716A] transition-colors hover:text-[#EAE6DD]"
-                    >
-                      {block.heading[locale]}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <ul className="space-y-1.5 border-s border-[#EAE6DD]/[0.09] ps-3">
-                {GROUP_ORDER.map((g) => (
-                  <li key={g}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const first = DOC_PAGES.find((p) => p.group === g);
-                        if (first) navigateTo(first.id);
-                      }}
-                      className="block text-start text-[11.5px] text-[#75716A] transition-colors hover:text-[#EAE6DD]"
-                    >
-                      {GROUP_META[g].label[locale]}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <div className="mt-4 flex items-center gap-1.5 border-t border-[#EAE6DD]/[0.07] pt-3 text-[10.5px] text-[#75716A]">
-              <ShieldCheck className="h-3.5 w-3.5 text-[#5C9E82]" />
-              <span>{isRtl ? 'موثّق من Axoz' : 'Verified by Axoz'}</span>
-            </div>
-          </div>
-        </aside>
+        </div>
       </div>
-    </section>
+    </div>
   );
 }

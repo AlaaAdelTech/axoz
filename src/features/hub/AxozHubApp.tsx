@@ -863,9 +863,21 @@ export function AxozHubApp() {
             <div className="hidden w-16 shrink-0 sm:block" aria-hidden="true" />
           </header>
 
-          {/* Main scrollable catalog viewport */}
-          <main className="axoz-hub-scroll flex-1 overflow-y-auto px-4 py-6 sm:px-7 sm:py-7">
-            <div className="mx-auto max-w-6xl space-y-8">
+          {/* Main scrollable catalog viewport (edge-to-edge 2-pane mode when viewing Docs) */}
+          <main
+            className={
+              view === 'docs' && !debouncedQuery
+                ? 'flex min-h-0 flex-1 flex-col overflow-hidden p-0'
+                : 'axoz-hub-scroll flex-1 overflow-y-auto px-4 py-6 sm:px-7 sm:py-7'
+            }
+          >
+            <div
+              className={
+                view === 'docs' && !debouncedQuery
+                  ? 'h-full min-h-0 w-full'
+                  : 'mx-auto max-w-6xl space-y-8'
+              }
+            >
               {/* GLOBAL LIVE SEARCH */}
               {debouncedQuery ? (
                 <section className="space-y-8">
