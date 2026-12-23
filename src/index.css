@@ -132,14 +132,14 @@
   );
 }
 
-/* Subtle architectural stage background: fine archival dots + faint darkroom light wash */
+/* Subtle architectural stage background: ultra-quiet darkroom wash & tactile micro-dots */
 .axoz-stage-backdrop {
   background-color: var(--ax-canvas);
   background-image:
-    radial-gradient(ellipse 68% 42% at 50% 0%, rgba(234, 230, 221, 0.036), transparent 72%),
-    radial-gradient(ellipse 46% 38% at 12% 96%, rgba(200, 75, 49, 0.032), transparent 70%),
-    radial-gradient(rgba(234, 230, 221, 0.042) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 28px 28px;
+    radial-gradient(ellipse 65% 38% at 50% 0%, rgba(234, 230, 221, 0.028), transparent 72%),
+    radial-gradient(ellipse 46% 36% at 12% 96%, rgba(200, 75, 49, 0.024), transparent 70%),
+    radial-gradient(rgba(234, 230, 221, 0.022) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 30px 30px;
 }
 
 /* Scrollbar */

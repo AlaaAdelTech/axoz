@@ -56,18 +56,18 @@ export function SparkCounter({
       transition={{ duration: 0.55, delay: 0.25, ease: [0.16, 1, 0.3, 1] }}
       role="region"
       aria-label={locale === 'ar' ? 'إجمالي التكاملات المتاحة' : 'Total available integrations'}
-      className="relative z-10 mt-6 border-t border-[#EAE6DD]/[0.1] pt-4"
+      className="relative z-10 mt-7 border-t border-[#EAE6DD]/[0.1] pt-5"
     >
-      <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         {/* Primary Total Datum */}
         <div className="min-w-0">
           <div className="text-[11px] font-medium text-[#9E9A92]">
             {locale === 'ar' ? 'إجمالي التكاملات المتاحة' : 'Available Integrations'}
           </div>
-          <div className="mt-1.5 flex items-baseline gap-2.5">
+          <div className="mt-1 flex items-baseline gap-2">
             <span
               dir="ltr"
-              className="font-mono text-[38px] font-semibold leading-none tracking-[-0.04em] tabular-nums text-[#EAE6DD] sm:text-[44px]"
+              className="font-mono text-[36px] font-semibold leading-none tracking-[-0.04em] tabular-nums text-[#EAE6DD]"
             >
               {displayVal.toLocaleString('en-US')}
             </span>
@@ -78,7 +78,7 @@ export function SparkCounter({
         </div>
 
         {/* Clean Interactive Breakdown */}
-        <div className="grid grid-cols-3 gap-4 sm:gap-7">
+        <div className="flex items-end gap-5">
           <button
             type="button"
             onClick={onOpenMcp}

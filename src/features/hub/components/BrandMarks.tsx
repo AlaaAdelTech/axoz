@@ -106,7 +106,7 @@ function RegistryIconTile({
       whileHover={{ y: -2 }}
       transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
       title={`${item.displayName} · @${item.ownerHandle}`}
-      className="group relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#EAE6DD]/[0.1] bg-[#161618] p-1 transition-colors duration-150 hover:border-[#EAE6DD]/[0.28]"
+      className="group relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#EAE6DD]/[0.1] bg-[#161618] p-1 transition-colors duration-150 hover:border-[#EAE6DD]/[0.28]"
     >
       {item.iconUrl && !failed ? (
         <div className="relative h-full w-full overflow-hidden rounded-[5px] bg-[#0D0D0E]">
@@ -130,11 +130,11 @@ function RegistryIconTile({
 }
 
 /**
- * Editorial Silver-Gelatin Hero Poster:
- * - Features the CRT-head man with glowing oval eyes beneath steel radio towers
- *   and the colossal archival-vermilion lobster representing OpenClaw.
- * - Silky cinema aperture reveal + gentle mouse-tracked parallax depth.
- * - Seamless integrated datum strip (exact count, no '+', no 'LIVE').
+ * Balanced 2-Column Editorial Hero Poster:
+ * - Prevents ultra-wide horizontal slicing so 100% of the CRT-head man, glowing eyes,
+ *   steel transmission towers, and both colossal vermilion lobster claws stay clearly visible.
+ * - Eliminates empty dead black space behind copy and around the counter.
+ * - Subtle mouse-tracked parallax safely contained inside overflow-hidden frame.
  */
 export function MarketplaceSpotlight({
   locale,
@@ -167,10 +167,10 @@ export function MarketplaceSpotlight({
   const frameRef = useRef<HTMLDivElement>(null);
   const pointerX = useMotionValue(0);
   const pointerY = useMotionValue(0);
-  const smoothX = useSpring(pointerX, { stiffness: 120, damping: 24, mass: 0.5 });
-  const smoothY = useSpring(pointerY, { stiffness: 120, damping: 24, mass: 0.5 });
-  const parallaxX = useTransform(smoothX, [-0.5, 0.5], [10, -10]);
-  const parallaxY = useTransform(smoothY, [-0.5, 0.5], [7, -7]);
+  const smoothX = useSpring(pointerX, { stiffness: 110, damping: 24, mass: 0.6 });
+  const smoothY = useSpring(pointerY, { stiffness: 110, damping: 24, mass: 0.6 });
+  const parallaxX = useTransform(smoothX, [-0.5, 0.5], [7, -7]);
+  const parallaxY = useTransform(smoothY, [-0.5, 0.5], [5, -5]);
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = frameRef.current?.getBoundingClientRect();
@@ -192,52 +192,16 @@ export function MarketplaceSpotlight({
         ref={frameRef}
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}
-        className="relative overflow-hidden rounded-2xl border border-[#EAE6DD]/[0.1] bg-[#0D0D0E] shadow-[inset_0_1px_0_rgba(234,230,221,0.06),0_30px_70px_rgba(0,0,0,0.5)]"
+        className="relative grid overflow-hidden rounded-2xl border border-[#EAE6DD]/[0.1] bg-[#0D0D0E] shadow-[inset_0_1px_0_rgba(234,230,221,0.06),0_26px_60px_rgba(0,0,0,0.48)] lg:grid-cols-[minmax(0,0.88fr)_minmax(0,1.12fr)]"
       >
-        {/* Full-bleed Parallax Silver-Gelatin CRT-Head & Colossal Lobster Artwork */}
-        <motion.div
-          initial={{ opacity: 0, scale: 1.06 }}
-          animate={{ opacity: 1, scale: 1.02 }}
-          transition={{ duration: 1.1, ease: [0.16, 1, 0.3, 1] }}
-          style={{ x: parallaxX, y: parallaxY }}
-          aria-hidden="true"
-          className="pointer-events-none absolute -inset-4 overflow-hidden"
-        >
-          <img
-            src={heroPoster}
-            alt=""
-            className={`h-full w-full object-cover object-center opacity-[0.9] sm:object-[72%_32%] ${
-              isRtl ? '-scale-x-100' : ''
-            }`}
-          />
-        </motion.div>
-
-        {/* Directional Darkroom Vignette (guarantees crisp typography on both LTR & RTL) */}
-        <div
-          aria-hidden="true"
-          className={`pointer-events-none absolute inset-0 ${
-            isRtl
-              ? 'bg-[linear-gradient(to_left,#0D0D0E_0%,rgba(13,13,14,0.94)_42%,rgba(13,13,14,0.56)_68%,rgba(13,13,14,0.18)_100%)]'
-              : 'bg-[linear-gradient(to_right,#0D0D0E_0%,rgba(13,13,14,0.94)_42%,rgba(13,13,14,0.56)_68%,rgba(13,13,14,0.18)_100%)]'
-          }`}
-        />
-        {/* Bottom baseline fade for the datum strip */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-[#0D0D0E] via-[#0D0D0E]/82 to-transparent"
-        />
-        {/* Delicate analog grain & CRT scanline texture */}
-        <div aria-hidden="true" className="axoz-film-grain pointer-events-none absolute inset-0" />
-        <div aria-hidden="true" className="axoz-crt-scanlines pointer-events-none absolute inset-0 opacity-[0.22]" />
-
-        {/* Foreground Editorial Content */}
-        <div className="relative z-10 flex min-h-[330px] flex-col justify-between p-6 sm:min-h-[365px] sm:p-7 lg:p-8">
-          <div className="max-w-xl">
+        {/* ── COPY & INTEGRATIONS SUMMARY COLUMN (Right in RTL / Left in LTR) ── */}
+        <div className="relative z-10 flex flex-col justify-between p-6 sm:p-8 lg:p-9">
+          <div>
             {/* Eyebrow */}
             <motion.div
-              initial={{ opacity: 0, y: 12 }}
+              initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
               className="inline-flex items-center gap-2.5 text-xs"
             >
               <AxozLogoAnimated size={22} />
@@ -245,16 +209,16 @@ export function MarketplaceSpotlight({
               <span aria-hidden="true" className="h-3 w-px bg-[#EAE6DD]/[0.2]" />
               <span className="inline-flex items-center gap-1.5 font-medium text-[#C2BDB4]">
                 <OpenClawMark className="h-3.5 w-3.5" />
-                <span>{locale === 'ar' ? 'متوافق مع ClawHub' : 'ClawHub Compatible'}</span>
+                <span>{isRtl ? 'متوافق مع ClawHub' : 'ClawHub Compatible'}</span>
               </span>
             </motion.div>
 
             {/* Headline */}
             <motion.h1
-              initial={{ opacity: 0, y: 16 }}
+              initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.65, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
-              className={`mt-5 text-[32px] font-bold leading-[1.15] text-[#EAE6DD] sm:text-[42px] [text-wrap:balance] ${
+              transition={{ duration: 0.6, delay: 0.06, ease: [0.16, 1, 0.3, 1] }}
+              className={`mt-4 text-[28px] font-bold leading-[1.16] text-[#EAE6DD] sm:text-[36px] xl:text-[40px] [text-wrap:balance] ${
                 isRtl ? 'tracking-normal' : 'tracking-[-0.035em]'
               }`}
             >
@@ -265,29 +229,29 @@ export function MarketplaceSpotlight({
 
             {/* Subcopy */}
             <motion.p
-              initial={{ opacity: 0, y: 14 }}
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.65, delay: 0.15, ease: [0.16, 1, 0.3, 1] }}
-              className="mt-4 max-w-lg text-[14px] leading-[1.75] text-[#B8B4AC]"
+              transition={{ duration: 0.6, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
+              className="mt-3 max-w-lg text-[13.5px] leading-[1.7] text-[#B0ABA2]"
             >
               {isRtl
                 ? 'اكتشف الأدوات الموثّقة من Axoz، واستورد المهارات والإضافات وأدوات الربط (MCP) مباشرةً من ClawHub ضمن بيئة عزل وصلاحيات دقيقة.'
                 : 'Deploy Verified by Axoz connectors alongside live MCP tools, skills, and plugins from ClawHub under granular sandbox policies.'}
             </motion.p>
 
-            {/* Actions */}
+            {/* Primary Actions */}
             <motion.div
-              initial={{ opacity: 0, y: 12 }}
+              initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, delay: 0.22, ease: [0.16, 1, 0.3, 1] }}
-              className="mt-7 flex flex-wrap items-center gap-2.5"
+              transition={{ duration: 0.55, delay: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              className="mt-6 flex flex-wrap items-center gap-2.5"
             >
               <motion.button
                 type="button"
                 whileHover={{ y: -1 }}
                 whileTap={{ scale: 0.985 }}
                 onClick={onOpenClawHub}
-                className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-lg bg-[#EAE6DD] px-5 text-xs font-semibold text-[#0D0D0E] transition-colors hover:bg-[#F5F2EC]"
+                className="inline-flex h-9.5 items-center gap-2 whitespace-nowrap rounded-lg bg-[#EAE6DD] px-4.5 text-xs font-semibold text-[#0D0D0E] transition-colors hover:bg-[#F5F2EC]"
               >
                 <OpenClawMark className="h-3.5 w-3.5" monochrome />
                 <span>{isRtl ? 'تصفّح ClawHub' : 'Browse ClawHub'}</span>
@@ -298,7 +262,7 @@ export function MarketplaceSpotlight({
                 whileHover={{ y: -1 }}
                 whileTap={{ scale: 0.985 }}
                 onClick={onOpenOfficial}
-                className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-lg border border-[#EAE6DD]/[0.18] bg-[#141416]/85 px-4 text-xs font-semibold text-[#EAE6DD] backdrop-blur-sm transition-colors hover:border-[#5C9E82]/55"
+                className="inline-flex h-9.5 items-center gap-2 whitespace-nowrap rounded-lg border border-[#EAE6DD]/[0.16] bg-[#141416] px-4 text-xs font-semibold text-[#EAE6DD] transition-colors hover:border-[#5C9E82]/55"
               >
                 <ShieldCheck className="h-4 w-4 text-[#5C9E82]" />
                 <span>{isRtl ? 'موثّق من Axoz' : 'Verified by Axoz'}</span>
@@ -307,7 +271,7 @@ export function MarketplaceSpotlight({
               <button
                 type="button"
                 onClick={onOpenDocs}
-                className="inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-medium text-[#9E9A92] transition-colors hover:text-[#EAE6DD]"
+                className="inline-flex h-9.5 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium text-[#9E9A92] transition-colors hover:text-[#EAE6DD]"
               >
                 <BookOpen className="h-3.5 w-3.5" />
                 <span>{isRtl ? 'التوثيق' : 'Docs'}</span>
@@ -316,7 +280,7 @@ export function MarketplaceSpotlight({
             </motion.div>
           </div>
 
-          {/* Seamless Baseline Datum Strip (exact count, no '+', no 'LIVE') */}
+          {/* Compact Integrated Counter Datum Strip */}
           <SparkCounter
             locale={locale}
             totalAvailable={totalAvailable}
@@ -328,15 +292,52 @@ export function MarketplaceSpotlight({
             onOpenPlugins={onOpenPlugins}
           />
         </div>
+
+        {/* ── DEDICATED FULL-FRAME ARTWORK COLUMN (Uncropped CRT-Head & Colossal Lobster) ── */}
+        <div className="relative min-h-[260px] overflow-hidden bg-[#0D0D0E] sm:min-h-[340px] lg:min-h-[420px]">
+          <motion.div
+            initial={{ opacity: 0, scale: 1.07 }}
+            animate={{ opacity: 1, scale: 1.04 }}
+            transition={{ duration: 1.0, ease: [0.16, 1, 0.3, 1] }}
+            style={{ x: parallaxX, y: parallaxY }}
+            className="absolute inset-0"
+          >
+            {/* Flip wrapper guarantees identical subject framing on both RTL & LTR */}
+            <div className={`h-full w-full ${isRtl ? '-scale-x-100' : ''}`}>
+              <img
+                src={heroPoster}
+                alt={isRtl ? 'رجل برأس شاشة CRT وبجانبه استكوزا ضخمة تمثل OpenClaw' : 'CRT-head figure alongside colossal OpenClaw lobster under steel transmission towers'}
+                className="h-full w-full object-cover object-[90%_56%]"
+              />
+            </div>
+          </motion.div>
+
+          {/* Soft seam feather blending ONLY the edge that meets the copy column */}
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-y-0 hidden w-44 lg:block ${
+              isRtl
+                ? 'right-0 bg-gradient-to-l from-[#0D0D0E] via-[#0D0D0E]/65 to-transparent'
+                : 'left-0 bg-gradient-to-r from-[#0D0D0E] via-[#0D0D0E]/65 to-transparent'
+            }`}
+          />
+          {/* Mobile top feather */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-[#0D0D0E] to-transparent lg:hidden"
+          />
+          {/* Very subtle film finish */}
+          <div aria-hidden="true" className="axoz-crt-scanlines pointer-events-none absolute inset-0 opacity-[0.14]" />
+        </div>
       </div>
 
       {/* Subdued Harmonized Live Dock Below Poster */}
       {previewIcons.length > 0 && (
         <motion.div
-          initial={{ opacity: 0, y: 8 }}
+          initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.32, ease: [0.16, 1, 0.3, 1] }}
-          className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#EAE6DD]/[0.075] bg-[#121214] px-4 py-3"
+          transition={{ duration: 0.45, delay: 0.28, ease: [0.16, 1, 0.3, 1] }}
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#EAE6DD]/[0.075] bg-[#121214] px-3.5 py-2.5"
         >
           <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
             {previewIcons.map((skill) => (
