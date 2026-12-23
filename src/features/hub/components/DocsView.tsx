@@ -837,8 +837,8 @@ export function DocsView({ locale }: { locale: Locale }) {
       </aside>
 
       {/* ── OPEN, FULL-WIDTH DOCUMENTATION STAGE ────────────────────────────────── */}
-      <div className="axoz-hub-scroll min-w-0 flex-1 overflow-y-auto bg-[#0D0D0E]">
-        <div className="mx-auto max-w-4xl px-5 py-7 sm:px-9 sm:py-10">
+      <div className="axoz-hub-scroll axoz-stage-backdrop min-w-0 flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-5xl px-5 py-6 sm:px-8 sm:py-8">
           <AnimatePresence mode="wait">
             {!activePage ? (
               /* ── OVERVIEW / DIRECTORY LANDING PAGE ───────────────────── */

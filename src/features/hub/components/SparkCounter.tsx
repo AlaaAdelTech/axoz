@@ -56,7 +56,7 @@ export function SparkCounter({
       transition={{ duration: 0.55, delay: 0.25, ease: [0.16, 1, 0.3, 1] }}
       role="region"
       aria-label={locale === 'ar' ? 'إجمالي التكاملات المتاحة' : 'Total available integrations'}
-      className="relative z-10 mt-8 border-t border-[#EAE6DD]/[0.1] pt-5"
+      className="relative z-10 mt-6 border-t border-[#EAE6DD]/[0.1] pt-4"
     >
       <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         {/* Primary Total Datum */}

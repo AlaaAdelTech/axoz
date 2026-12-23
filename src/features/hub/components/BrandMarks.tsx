@@ -187,7 +187,7 @@ export function MarketplaceSpotlight({
   const isRtl = locale === 'ar';
 
   return (
-    <section className="space-y-3.5">
+    <section className="space-y-2.5">
       <div
         ref={frameRef}
         onMouseMove={handleMouseMove}
@@ -231,7 +231,7 @@ export function MarketplaceSpotlight({
         <div aria-hidden="true" className="axoz-crt-scanlines pointer-events-none absolute inset-0 opacity-[0.22]" />
 
         {/* Foreground Editorial Content */}
-        <div className="relative z-10 flex min-h-[390px] flex-col justify-between p-6 sm:min-h-[430px] sm:p-9 lg:p-11">
+        <div className="relative z-10 flex min-h-[330px] flex-col justify-between p-6 sm:min-h-[365px] sm:p-7 lg:p-8">
           <div className="max-w-xl">
             {/* Eyebrow */}
             <motion.div

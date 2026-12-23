@@ -155,7 +155,7 @@ function CardSkeletonGrid({ count = 6, layout = 'grid' }: { count?: number; layo
   }
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+    <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
       {Array.from({ length: count }).map((_, i) => (
         <div
           key={i}
@@ -701,7 +701,7 @@ export function AxozHubApp() {
         ))}
       </div>
     ) : (
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
         {items.map((item) => (
           <React.Fragment key={item.id}>{renderItem(item)}</React.Fragment>
         ))}
@@ -868,19 +868,19 @@ export function AxozHubApp() {
             className={
               view === 'docs' && !debouncedQuery
                 ? 'flex min-h-0 flex-1 flex-col overflow-hidden p-0'
-                : 'axoz-hub-scroll flex-1 overflow-y-auto px-4 py-6 sm:px-7 sm:py-7'
+                : 'axoz-hub-scroll axoz-stage-backdrop flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5'
             }
           >
             <div
               className={
                 view === 'docs' && !debouncedQuery
                   ? 'h-full min-h-0 w-full'
-                  : 'mx-auto max-w-6xl space-y-8'
+                  : 'w-full space-y-5'
               }
             >
               {/* GLOBAL LIVE SEARCH */}
               {debouncedQuery ? (
-                <section className="space-y-8">
+                <section className="space-y-5">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <h1 className="text-xl font-bold text-[#EAE6DD]">
                       {locale === 'ar'
@@ -1324,7 +1324,7 @@ export function AxozHubApp() {
                                 : `Custom Registered MCP (${customMcpInstalled.length})`}
                             </span>
                           </h2>
-                          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
                             {customMcpInstalled.map((item) => (
                               <div
                                 key={item.id}
